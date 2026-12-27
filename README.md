@@ -1,0 +1,49 @@
+# Borne Glass
+
+Un lecteur pour la borne d'arcade Pac-Man de 1980, dans une fenêtre moderne en verre, posée sur le bureau Windows. Le jeu tourne tel quel à partir de ton propre fichier, seul l'habillage est neuf.
+
+**Projet de fan, sans lien avec Bandai Namco.** Pac-Man est une marque de Bandai Namco Entertainment. Ce dépôt et les versions publiées ne contiennent ni ROM, ni image, ni musique, ni son du jeu : tout est lu dans le fichier que tu fournis. Merci de ne jamais ajouter de ROM ici, ni de lien pour en télécharger.
+
+## Jouer
+1. Mettre `BorneGlass.exe` dans un dossier, sous Windows 10 ou 11 en 64 bits.
+2. Poser à côté ton propre `pacman.zip` (jeu MAME « pacman », version Midway, 10 fichiers, vérifiés au lancement).
+3. Lancer `BorneGlass.exe`. Les réglages sont gardés dans `PacMan.ini`, à côté.
+
+## Ce qu'il y a dedans
+Les nouveautés de chaque version sont dans [CHANGELOG.md](CHANGELOG.md).
+
+- Difficulté Normale (la borne exacte) ou Facile, vitesse 75, 100 ou 125 %, un high score pour chaque difficulté.
+- Deux joueurs en même temps : sur le même PC, en réseau local ou en ligne avec un code. Les deux joueurs doivent avoir la même version.
+- Fond en verre : opacité, flou, clair ou sombre, avec des réglages automatiques.
+- Néon sur les murs et les bords, son 3D, réverbération calculée sur les murs du labyrinthe.
+
+Les codes du jeu en ligne contiennent l'adresse IP : ne les donner qu'à son ami, pas en public.
+
+## Mises à jour
+Au lancement, le programme demande à GitHub quelle est la dernière version publiée. Il ne transmet rien sur le joueur, et n'installe rien sans son accord. Le fichier reçu n'est gardé que si son empreinte SHA-256 est celle annoncée par GitHub.
+
+Pour publier une version : changer les deux lignes de `version.h`, compléter `CHANGELOG.md`, compiler, puis créer une version GitHub avec l'étiquette `v` suivie du numéro (par exemple `v1.1.0`) et y joindre `BorneGlass.exe`. Le dépôt doit être public pour que les joueurs la reçoivent.
+
+## Compiler
+Avec MinGW-w64 64 bits : `build.bat` sous Windows (par exemple avec MSYS2), `build.sh` sous Linux.
+
+## Fichiers
+| Fichier | Rôle |
+| --- | --- |
+| `main.cpp` | fenêtre, son, clavier, boucle de jeu |
+| `menu.h` | menus dessinés avec la police lue dans le fichier |
+| `game.h`, `duo.h` | pilotage de la borne, mode Facile, deuxième Pac-Man |
+| `online.h`, `session.h` | codes, réseau local, jeu en ligne avec retour en arrière |
+| `window.h`, `glass.h`, `panel.h`, `ui.h` | fenêtre en verre, réglages, animations |
+| `update.h`, `version.h` | mises à jour et numéro de version |
+| `neon.h` | lumières du néon |
+| `espace.h`, `terrain.h` | son 3D et acoustique des murs |
+| `bruits.h`, `sons.h` | sons du menu, tirés de ceux de la borne |
+| `roms.h`, `core.c`, `chips/` | lecture du zip et émulateur |
+| `test/` | essais, à lancer avec son propre `pacman.zip` |
+
+## Licences des éléments utilisés
+- Émulateur : [floooh/chips](https://github.com/floooh/chips), modifié, licence zlib (`chips/LICENSE.txt`).
+- Police Inter : licence dans `lib/Inter-LICENSE.txt`.
+- `stb_truetype.h` : domaine public.
+- Adresses de la mémoire de la borne : commentaires de [paul-franke/Pacman-decompiled](https://github.com/paul-franke/Pacman-decompiled).

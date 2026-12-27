@@ -1,0 +1,18 @@
+﻿Sons du menu de Pac-Man
+
+Pour remplacer un son, pose ici un fichier WAV avec un de ces noms, puis relance le jeu :
+
+deplacer.wav   passer d'une ligne à l'autre, ou survoler avec la souris
+changer.wav    changer un réglage ou une couleur
+valider.wav    choisir, lancer
+retour.wav     revenir en arrière
+erreur.wav     mauvais code, mauvaise IP, connexion perdue
+joueur.wav     une partie apparaît sur le réseau local
+connecte.wav   ton ami est connecté
+
+Sans fichier, le jeu garde son propre son. Pour revenir en arrière, enlève le fichier.
+Seulement du WAV (pas de MP3), et 10 secondes au maximum.
+
+Sons actuels : ils viennent des bruits du jeu lui-même (pastille, fruit, fantôme mangé, pièce, vie en plus), lus dans
+ton pacman.zip, puis raccourcis et adoucis. Les anciens sons du pack Kenney (CC0) sont rangés dans le dossier kenney :
+pour en reprendre un, copie-le ici.

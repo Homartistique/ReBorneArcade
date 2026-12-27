@@ -1,0 +1,19 @@
+# Jamais de ROM dans ce depot
+*.zip
+*.rom
+*.6e
+*.6f
+*.6h
+*.6j
+*.5e
+*.5f
+*.7f
+*.4a
+*.1m
+*.3m
+# Fabrique par la compilation, reglages du joueur
+*.o
+*.exe
+*.ini
+*.ppm
+sons/*.wav

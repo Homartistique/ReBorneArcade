@@ -1,0 +1,36 @@
+# Patch notes
+
+## 1.0.0 (27 décembre 2026)
+Première version sur GitHub.
+
+### Jeu
+- La borne de 1980, à l'identique en difficulté Normale à 100 % de vitesse.
+- Difficulté Facile : fantômes un peu plus lents, fruits et bonus plus longs, une vie tous les 5000 points.
+- Vitesse à 75, 100 ou 125 %. Les musiques et les bruits gardent leur vitesse normale.
+- Un high score pour Normale et un pour Facile, gardés après la fermeture, avec un écran spécial quand tu bats le tien.
+
+### À deux
+- Deux joueurs en même temps sur le même PC, avec des touches modifiables.
+- Réseau local : les parties apparaissent toutes seules dans la liste.
+- En ligne : échange de codes, connexion directe entre les deux PC.
+- Chacun choisit sa couleur, et la partie part quand les deux sont prêts.
+
+### Interface
+- Fenêtre en verre posée sur le bureau, plein écran animé, réglages dans un panneau.
+- Fond clair, sombre ou automatique, opacité et flou réglables. Le flou automatique s'adapte à ce qu'il y a derrière.
+- Bonjour animé au lancement. Le pseudo se change en cliquant dessus.
+- Néon coupé, doux ou fort : fantôme mangé, fruit, niveau fini, super-pastille à la couleur de Windows.
+
+### Mises à jour
+- Au lancement, le jeu propose la nouvelle version s'il y en a une : Oui, Non, ou Ne pas rappeler (pour cette version-là).
+- Bouton « Vérifier » dans les réglages. Le fichier reçu est contrôlé avant d'être installé, et tes réglages restent.
+
+### Son
+- Trois modes : normal, 3D, et 3D acoustique avec une réverbération calculée sur les murs du labyrinthe.
+- Sons du menu faits à partir des bruits du jeu.
+
+### À savoir
+- Il faut ton propre `pacman.zip`, il n'est pas fourni.
+- Les deux joueurs doivent avoir la même version pour jouer ensemble.
+- Le jeu en ligne n'a pas encore été essayé entre deux vraies box.
+- Windows peut afficher un avertissement au premier lancement, car le programme n'est pas signé.
