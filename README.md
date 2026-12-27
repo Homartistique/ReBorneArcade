@@ -15,6 +15,7 @@ Les nouveautés de chaque version sont dans [CHANGELOG.md](CHANGELOG.md).
 - Difficulté Normale (la borne exacte) ou Facile, vitesse 75, 100 ou 125 %, un high score pour chaque difficulté.
 - Deux joueurs en même temps : sur le même PC, en réseau local ou en ligne avec un code. Les deux joueurs doivent avoir la même version.
 - Fond en verre : opacité, flou, clair ou sombre, avec des réglages automatiques.
+- Mode performance pour les PC modestes, et animations de la fenêtre désactivables.
 - Néon sur les murs et les bords, son 3D, réverbération calculée sur les murs du labyrinthe.
 
 Les codes du jeu en ligne contiennent l'adresse IP : ne les donner qu'à son ami, pas en public.

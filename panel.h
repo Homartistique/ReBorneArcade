@@ -3,13 +3,13 @@
 #include "glass.h"
 #include "ui.h"
 
-struct Settings { float bright = .5f, volume = .8f; int theme = 0, audio = 0; bool shy = true; float blur = .5f; bool smart = true; int neon = 1; }; // theme : 0 automatique, 1 clair, 2 sombre ; audio : 0 normal, 1 3D, 2 3D acoustique
+struct Settings { float bright = .5f, volume = .8f; int theme = 0, audio = 0; bool shy = true; float blur = .5f; bool smart = true; int neon = 1; bool quick = false, moves = true; }; // quick : mode performance, moves : animations de la fenetre ; theme : 0 automatique, 1 clair, 2 sombre ; audio : 0 normal, 1 3D, 2 3D acoustique
 
 struct Interface {
-  enum Hit { NONE, GEAR, FULL, MINI, CLOSE, BRIGHT, THEME, BLUR, SMART, NEON0, NEON1, NEON2, VOLUME, AUDIO, SHY, SWAP, KEY0, KEY7 = KEY0 + 7, NO, YES, NEVER, UPDATE, INSIDE, COUNT };
-  static constexpr float PW = 336, PH = 538, EDGE = 14, TOP = 12, BAR = 40;
+  enum Hit { NONE, GEAR, FULL, MINI, CLOSE, BRIGHT, THEME, BLUR, SMART, NEON0, NEON1, NEON2, VOLUME, AUDIO, QUICK, MOVES, SHY, SWAP, KEY0, KEY7 = KEY0 + 7, NO, YES, NEVER, UPDATE, INSIDE, COUNT };
+  static constexpr float PW = 336, PH = 618, EDGE = 14, TOP = 12, BAR = 40;
   Settings set; float s = 1, day = 0, blur = .5f; Spring pill; bool full = false; std::wstring caps[2][4]; int listen = -1, hot = NONE, drag = NONE, choice = NO; bool spatial = true;
-  Spring open, ask; std::wstring question, detail, news, action; int kind = 0; /* sorte de question, voir Menu::question ; news et action : ligne des mises a jour */ int gk = 2, gx = 0, gy = 0; /* agrandissement et place de l'image du jeu */ float glow[COUNT] = {}; Spring knob; double t = 0;
+  Spring open, ask; std::wstring question, detail, news, action; int kind = 0; /* sorte de question, voir Menu::question ; news et action : ligne des mises a jour */ int gk = 2, gx = 0, gy = 0; /* agrandissement et place de l'image du jeu */ float glow[COUNT] = {}; Spring knob, fast, flow; double t = 0;
   bool opened() const { return open.to > 0; } bool asking() const { return ask.to > 0; }
   void show(bool on) { open.to = on; if (!on) listen = -1; }
   void confirm(const std::wstring& q, const std::wstring& d, int k = 0, int first = NO) { question = q; detail = d; kind = k; ask.to = 1; choice = first; }
@@ -21,8 +21,14 @@ struct Interface {
   float slide(int id, int x) const { for (auto& b : boxes) if (b.id == id) return clamp01((x - b.x - b.h / 2) / (b.w - b.h)); return 0; }
 
   void step(float dt) {
-    t += dt; open.step(dt, 330, open.to ? 27 : 36); ask.step(dt, 360, 34); pill.to = (float)set.neon; pill.step(dt, 420, 34); knob.to = set.shy ? 0 : 1; knob.step(dt, 420, 34);
-    for (int i = 0; i < COUNT; i++) { float to = hot == i || drag == i || (i == GEAR && opened()) || (asking() && choice == i) ? 1.f : 0.f; glow[i] += (to - glow[i]) * std::min(1.f, dt * 16); }
+    t += dt; open.step(dt, 330, open.to ? 27 : 36); ask.step(dt, 360, 34); pill.to = (float)set.neon; pill.step(dt, 420, 34); knob.to = set.shy ? 0 : 1; knob.step(dt, 420, 34); fast.to = set.quick; fast.step(dt, 420, 34); flow.to = set.moves && !set.quick; flow.step(dt, 420, 34);
+    for (int i = 0; i < COUNT; i++) { float to = hot == i || drag == i || (i == GEAR && opened()) || (asking() && choice == i) ? 1.f : 0.f; glow[i] += (to - glow[i]) * std::min(1.f, dt * 16); if (std::fabs(to - glow[i]) < .004f) glow[i] = to; }
+  }
+  // Resume de tout ce qui se voit : tant qu'il ne change pas, inutile de redessiner.
+  uint64_t key() const {
+    uint64_t v = 1469598103934665603ull; auto add = [&](uint64_t x) { v = (v ^ x) * 1099511628211ull; }; auto real = [&](float f) { add((uint64_t)(int64_t)std::lround(f * 2048)); };
+    real(open.v); real(ask.v); for (int i = GEAR; i <= CLOSE; i++) real(glow[i]); add(full); add(ask.to > 0); if (open.v == 0) return v;
+    for (float f : glow) real(f); for (float f : {pill.v, knob.v, fast.v, flow.v, set.bright, set.volume, blur, listen >= 0 ? std::sin((float)t * 6) : 0.f}) real(f); for (int i : {set.theme, set.audio, (int)set.smart, listen}) add(i); for (auto& p : caps) for (auto& w : p) for (wchar_t c : w) add(c); for (wchar_t c : news + action) add(c); return v;
   }
   uint32_t ink() const { return day > .5f ? 0x1C1B20 : 0xFFFFFF; }
 
@@ -43,14 +49,17 @@ struct Interface {
   }
 
 private:
-  Glass bar; std::vector<uint32_t> under;
+  Glass bar; std::vector<uint32_t> under, before; float made[8] = {};
   void add(float x, float y, float w, float h, int id) { boxes.push_back({x, y, w, h, id}); }
   // Morceau de verre pose sur ce qui est deja dessine.
   void pane(Canvas& c, Glass& g, float fx, float fy, float fw, float fh, float r, float veil, float fade, float dayness = -1) {
+    if (set.quick) { c.round(fx, fy, fw, fh, r, day > .5f ? 0xF1F1F5 : 0x1D1D23, (open.v > 0 ? .96f : .72f) * fade, 0, g.curve); return; } // mode performance : un fond uni
     int x = (int)std::lround(fx), y = (int)std::lround(fy), w = (int)std::lround(fw), h = (int)std::lround(fh); if (w < 4 || h < 4) return; under.resize((size_t)w * h);
     if (day > .3f && dayness < 0) for (int i = 1; i <= 5; i++) c.round(fx - i * s, fy + (2 - i) * s + 2 * s, fw + 2 * i * s, fh + 2 * i * s, r + i * s, 0x20203A, .022f * fade * day, 0, g.curve);
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) { int X = std::min(c.w - 1, std::max(0, x + i)), Y = std::min(c.h - 1, std::max(0, y + j)); under[(size_t)j * w + i] = c.p[(size_t)Y * c.w + X]; }
-    g.bevel = 15; g.bend = 20; g.veil = veil; g.day = dayness < 0 ? day : dayness; g.prepare(w, h, s, std::min(r, h / 2.f)); g.source(under.data(), w, h, s, 2.2f); g.render();
+    // Meme fond et memes reglages qu'a l'image d'avant : le verre est deja pret.
+    const float now[8] = {(float)w, (float)h, r, veil, day, g.curve, fx - x, s}; bool kept = under == before && std::equal(now, now + 8, made); if (!kept) { before = under; std::copy(now, now + 8, made);
+    g.bevel = 15; g.bend = 20; g.veil = veil; g.day = dayness < 0 ? day : dayness; g.prepare(w, h, s, std::min(r, h / 2.f)); g.source(under.data(), w, h, s, 2.2f); g.render(); }
     for (int j = 0; j < h; j++) { int Y = y + j; if (Y < 0 || Y >= c.h) continue; for (int i = 0; i < w; i++) { int X = x + i; uint32_t v = g.out[(size_t)j * w + i]; if (X < 0 || X >= c.w || !(v >> 24)) continue; uint32_t& d = c.p[(size_t)Y * c.w + X]; if (fade < 1) v = Glass::mul(v, (int)(255 * fade)); uint32_t k = v >> 24; d = k == 255 ? v : v + Glass::mul(d, 255 - k); } }
   }
   void slider(Canvas& c, float x, float y, float w, float v, Icon::Id icon, int id, float a) {
@@ -81,9 +90,10 @@ private:
       }
     }
     float mx = x + PW * s / 2, my = y + 385 * s; c.round(mx - 17 * s, my - 17 * s, 34 * s, 34 * s, 17 * s, I, (.08f + .12f * glow[SWAP]) * a); Icon::draw(c, Icon::SWAP, mx, my, s * .9f, I, .85f * a); add(mx - 17 * s, my - 17 * s, 34 * s, 34 * s, SWAP);
+    auto toggle = [&](const wchar_t* name, float ty, float v, int id, float k) { v = clamp01(v); float b = a * k, sx = x + R - 44 * s, sy = y + (ty - 18) * s; c.text(medium(), 13.5f * s, name, x + L, y + ty * s, I, b * .95f); c.round(sx, sy, 44 * s, 26 * s, 13 * s, I, .16f * (1 - v) * b); c.round(sx, sy, 44 * s, 26 * s, 13 * s, 0x0A84FF, v * b); c.round(sx + (2 + 18 * v) * s, sy + 2 * s, 22 * s, 22 * s, 11 * s, 0xFFFFFF, b); if (k > .9f) add(x + L, sy - 6 * s, R - L, 38 * s, id); };
     c.round(x + L, y + 436 * s, R - L, std::max(1.f, s), 0, I, .10f * a);
-    T(L"Visible sur les captures d'écran", L, 467, 13.5f, .95f); float sx = x + R - 44 * s, sy = y + 449 * s, v = clamp01(knob.v); c.round(sx, sy, 44 * s, 26 * s, 13 * s, I, .16f * (1 - v) * a); c.round(sx, sy, 44 * s, 26 * s, 13 * s, 0x0A84FF, v * a); c.round(sx + (2 + 18 * v) * s, sy + 2 * s, 22 * s, 22 * s, 11 * s, 0xFFFFFF, a); add(x + L, sy - 6 * s, R - L, 38 * s, SHY);
-    T(news, L, 511, 13.5f, .95f); float uw = 84 * s, ux = x + R - uw, uy = y + 491 * s; bool can = !action.empty(); c.round(ux, uy, uw, 30 * s, 15 * s, I, (.13f + .10f * (can ? glow[UPDATE] : 0)) * a); c.text(medium(), 12.5f * s, can ? action : L"…", ux + uw / 2, uy + 19.5f * s, I, .95f * a, 1); if (can) add(ux, uy, uw, 30 * s, UPDATE);
+    toggle(L"Mode performance", 467, fast.v, QUICK, 1); toggle(L"Animations de la fenêtre", 507, flow.v, MOVES, 1 - .65f * clamp01(fast.v)); toggle(L"Visible sur les captures d'écran", 547, knob.v, SHY, 1);
+    T(news, L, 591, 13.5f, .95f); float uw = 84 * s, ux = x + R - uw, uy = y + 571 * s; bool can = !action.empty(); c.round(ux, uy, uw, 30 * s, 15 * s, I, (.13f + .10f * (can ? glow[UPDATE] : 0)) * a); c.text(medium(), 12.5f * s, can ? action : L"…", ux + uw / 2, uy + 19.5f * s, I, .95f * a, 1); if (can) add(ux, uy, uw, 30 * s, UPDATE);
   }
   void card(Canvas& c, int x, int y, int w, int h, float radius, float q) {
     c.round((float)x, (float)y, (float)w, (float)h, radius, 0x000000, .62f * q, 0, Glass::SQUIRCLE); add((float)x, (float)y, (float)w, (float)h, INSIDE);
@@ -95,9 +105,9 @@ private:
 inline void genie(Canvas& o, const uint32_t* src, int w, int h, int sx, int sy, float tx, float ty, float tw, float t) {
   std::fill(o.p, o.p + (size_t)o.w * o.h, 0u); bool up = ty < sy; auto Y = [&](float y) { return up ? sy + h - y : y - sy; }; // compte depuis le bord oppose a la cible
   float end = Y(ty), bend = smooth(t / .5f), top = end * easeInOut((t - .18f) / .82f), foot = h + (end - h) * easeInOut(t / .62f), fade = 1 - smooth((t - .82f) / .18f); if (foot - top < 1) return;
-  for (int y = 0; y < o.h; y++) {
+  spread(o.h, 32, [&](int from, int to) { for (int y = from; y < to; y++) {
     float d = Y(y + .5f); if (d < top || d >= foot) continue; float v = (d - top) / (foot - top) * h; int row = std::min(h - 1, std::max(0, (int)v)); if (up) row = h - 1 - row;
     float q = smooth(d / end) * bend, l = sx + (tx - tw / 2 - sx) * q, r = sx + w + (tx + tw / 2 - sx - w) * q, k = w / std::max(1.f, r - l); const uint32_t* a = src + (size_t)row * w; int x0 = std::max(0, (int)std::ceil(l)), x1 = std::min(o.w, (int)r);
     for (int x = x0; x < x1; x++) { float u = (x + .5f - l) * k - .5f; int i = std::max(0, std::min(w - 1, (int)u)), j = std::min(w - 1, i + 1); uint32_t f = (uint32_t)(clamp01(u - i) * 256), p = a[i], z = a[j], m = Glass::lerp(p, z, f) | (((p >> 24) * (256 - f) + (z >> 24) * f) >> 8) << 24; o.p[(size_t)y * o.w + x] = fade < 1 ? Glass::mul(m, (int)(255 * fade)) : m; }
-  }
+  } });
 }

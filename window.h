@@ -5,6 +5,7 @@
 #include <uiautomationclient.h>
 #include "glass.h"
 #include "panel.h"
+#include "perf.h"
 #ifndef WDA_EXCLUDEFROMCAPTURE
 #define WDA_EXCLUDEFROMCAPTURE 0x11
 #endif
@@ -15,12 +16,14 @@ struct Surface {
   void size(int w, int h) { if (c.w == w && c.h == h && dc) return; free(); BITMAPINFO b{}; b.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0}; dc = CreateCompatibleDC(0); bmp = CreateDIBSection(0, &b, DIB_RGB_COLORS, (void**)&c.p, 0, 0); if (bmp) SelectObject(dc, bmp); c.w = w; c.h = h; }
   void free() { if (dc) DeleteDC(dc); if (bmp) DeleteObject(bmp); dc = 0; bmp = 0; c = Canvas(); }
   void show(HWND h) { HDC d = GetDC(h); BitBlt(d, 0, 0, c.w, c.h, dc, 0, 0, SRCCOPY); ReleaseDC(h, d); GdiFlush(); }
+  void show(HWND h, const std::vector<RECT>& part) { HDC d = GetDC(h); for (auto& r : part) BitBlt(d, r.left, r.top, r.right - r.left, r.bottom - r.top, dc, r.left, r.top, SRCCOPY); ReleaseDC(h, d); GdiFlush(); }
 };
 #include "neon.h"
 struct Picture { const uint32_t *game, *strip; int stripW; const uint32_t* ask = nullptr; Neon* fx = nullptr; };   // game : 224x288, noir = transparent, octet haut = transparence ; strip : texte de 8 points de haut
 
 struct View {
-  HWND h = 0; float s = 1, day = 0, veil = .5f, blur = .5f; volatile float behind = 0, busy_ = 0; int w = 0, ht = 0; bool live = true, full = false; Interface ui;
+  HWND h = 0; float s = 1, day = 0, veil = .5f, blur = .5f; volatile float behind = 0, busy_ = 0; int w = 0, ht = 0; bool live = true, shy = true, still = false, full = false, check = false; int checked = 0, wrong = 0; // live : le verre suit ce qui bouge derriere ; shy : absent des captures ; still : pas d'animation de fenetre
+  Interface ui;
   int bar() const { return px(60); } int pad() const { return px(18); } int px(float v) const { return (int)std::lround(v * s); }
   bool ready() const { return h && main.c.p; } bool busy() const { return anim != STILL; } float corner() const { return full ? 0 : 22 * s; }
   void area(int W, int H, int& k, int& x, int& y) const { k = std::max(1, std::min((W - 2 * pad()) / 224, (H - bar() - pad()) / 288)); x = (W - 224 * k) / 2; y = bar() + std::max(0, (H - bar() - pad() - 288 * k) / 2); }
@@ -63,13 +66,22 @@ struct View {
   }
   void sized() {
     if (!h || IsIconic(h)) return; RECT r; GetClientRect(h, &r); if (r.right < 1 || r.bottom < 1 || (r.right == w && r.bottom == ht && shaped == full)) return; w = r.right; ht = r.bottom; shaped = full;
-    SetWindowRgn(h, full ? 0 : shapeRgn(w, ht, corner()), FALSE); main.size(w, ht); plain.prepare(w, ht, s, corner()); plainFor = -1;
+    SetWindowRgn(h, full ? 0 : shapeRgn(w, ht, corner()), FALSE); main.size(w, ht); drawn = false; plain.prepare(w, ht, s, corner()); plainFor = -1;
   }
   void look(float opacity, float dayness, float fog) { if (opacity == veil && dayness == day && fog == blur) return; EnterCriticalSection(&lock); veil = opacity; day = dayness; blur = fog; LeaveCriticalSection(&lock); ui.day = day; SetEvent(wake); }
 
   void paint(const Picture& p, float dt) {
     if (!main.c.p) return; if (anim != STILL) { animate(p, dt); if (anim != STILL) return; } if (IsIconic(h)) return;
-    compose(p); main.show(h);
+    // On ne redessine que ce qui change : rien, quelques cases du jeu, ou tout.
+    int k, x, y; area(k, x, y); uint64_t light = p.fx ? p.fx->key() : 0, look = ui.key(); auto mix = [&](uint64_t v) { look = (look ^ v) * 1099511628211ull; }; mix((uint64_t)(day * 1000)); mix(ui.set.quick); if (p.strip) for (int j = 0; j < 8; j++) for (int i = 0; i < p.stripW; i++) mix(p.strip[j * 224 + i]); if (p.ask) for (int i = 0; i < 224 * 288; i++) if (p.ask[i]) mix(p.ask[i] + (uint64_t)i * 4294967296ull);
+    dirty.clear(); int tiles = 0; bool same = drawn && light == lit && look == looked && serial == based && w == bw && ht == bh; if (same) tiles = changes(p.game, k, x, y);
+    for (auto& r : dirty) if (r.top < px(62) && r.right > w - px(175)) tiles = 9999; // sous la barre de boutons : tout redessiner
+    if (same && !tiles) return; last = p; const bool open = ui.open.v > 0 || p.ask || ui.ask.v > 0;
+    if (same && open) { idle += dt; if (idle < .045f) return; } idle = 0; // sous l'onglet ouvert, l'image du jeu suffit a 20 par seconde
+    if (!same || open || tiles > 400) { { Perf::Span q(P_, Perf::COMPOSE); compose(p); } lit = light; looked = look; Perf::Span q(P_, Perf::SHOW); main.show(h); }
+    else { { Perf::Span q(P_, Perf::PART); for (auto& r : dirty) patch(p, r, k, x, y); } Perf::Span q(P_, Perf::SHOW); main.show(h, dirty); }
+    std::copy(p.game, p.game + 224 * 288, shown);
+    if (check) { uint64_t l = lit, o = looked; std::vector<uint32_t> a(main.c.p, main.c.p + (size_t)w * ht); LONG had = based; if (serial == had) { compose(p); if (based == had) { checked++; if (memcmp(a.data(), main.c.p, a.size() * 4)) wrong++; } } lit = l; looked = o; } // essai : le dessin par morceaux doit donner exactement l'image complete
   }
   LRESULT hit(int sx, int sy) const { POINT p{sx, sy}; ScreenToClient(h, &p); int k, x, y; area(k, x, y); if (full || ui.asking() || ui.at(p.x, p.y) || pulled(p.x, p.y)) return HTCLIENT; return p.x >= x && p.y >= y && p.x < x + 224 * k && p.y < y + 288 * k ? HTCLIENT : HTCAPTION; }
   const wchar_t* cursor(bool hand) const { POINT p; GetCursorPos(&p); ScreenToClient(h, &p); if (hand && !pull) return IDC_HAND; int c = pull ? pull : pulled(p.x, p.y); return !c ? IDC_ARROW : c == 1 || c == 4 ? IDC_SIZENWSE : IDC_SIZENESW; }
@@ -79,19 +91,45 @@ struct View {
   void drop() { if (pull) { pull = 0; if (GetCapture() == h) ReleaseCapture(); } }
   bool drag() {
     if (!pull) return false; if (busy()) return true; POINT p; GetCursorPos(&p); RECT r; GetWindowRect(h, &r); bool l = pull & 1, t = pull < 3; int a = std::max<int>((l ? r.right - p.x : p.x - r.left) - 2 * pad() + 112, 0) / 224, b = std::max<int>((t ? r.bottom - p.y : p.y - r.top) - bar() - pad() + 144, 0) / 288;
-    int k = std::min(best(monitor(true)), std::max(least(), std::max(a, b))), c, i, j; area(c, i, j); if (k != c) { int W = wide(k), H = tall(k); RECT q{l ? r.right - W : r.left, t ? r.bottom - H : r.top, 0, 0}; q.right = q.left + W; q.bottom = q.top + H; stretch(q, false, .22f); }
+    int k = std::min(best(monitor(true)), std::max(least(), std::max(a, b))), c, i, j; area(c, i, j); if (k != c) { int W = wide(k), H = tall(k); RECT q{l ? r.right - W : r.left, t ? r.bottom - H : r.top, 0, 0}; q.right = q.left + W; q.bottom = q.top + H; if (still) jump(q, false); else stretch(q, false, .22f); }
     return true;
   }
-  void fullscreen() { if (busy()) return; RECT r; GetWindowRect(h, &r); if (full) stretch(back, false, .42f); else { back = r; stretch(monitor(false), true, .42f); } }
+  void fullscreen() { if (busy()) return; if (still) { RECT r; GetWindowRect(h, &r); if (!full) back = r; jump(full ? back : monitor(false), !full); return; } RECT r; GetWindowRect(h, &r); if (full) stretch(back, false, .42f); else { back = r; stretch(monitor(false), true, .42f); } }
+  // Changement de taille sans animation : le nouveau verre est prepare avant, pour ne pas clignoter.
+  void jump(const RECT& r, bool fullAfter) {
+    int W = r.right - r.left, H = r.bottom - r.top; LONG was = serial; bool ok = photograph(r); full = fullAfter; if (ok) { EnterCriticalSection(&lock); feed.swap(photo); feedAt = r; feedOk = true; LeaveCriticalSection(&lock); SetEvent(wake); for (int i = 0; i < 60 && serial == was; i++) Sleep(5); }
+    photo.clear(); SetWindowPos(h, 0, r.left, r.top, W, H, SWP_NOZORDER | SWP_NOACTIVATE); sized(); compose(last); main.show(h); SetEvent(wake);
+  }
   // Reduire et rouvrir : vrai si l'animation s'en charge.
-  bool minimize() { if (busy() || IsIconic(h) || !main.c.p) return busy(); compose(last); suck(false); return true; }
-  bool restore() { if (!IsIconic(h) || busy() || !main.c.p) return false; suck(true); return true; }
+  bool minimize() { if (still && !busy()) return false; if (busy() || IsIconic(h) || !main.c.p) return busy(); compose(last); suck(false); return true; }
+  bool restore() { drawn = false; if (still || !IsIconic(h) || busy() || !main.c.p) return false; suck(true); return true; }
   void button() { SetEvent(seek); }
+  void again() { refresh = true; SetEvent(wake); } // reprendre une photo du bureau, quand le verre ne le suit pas
 
 private:
+  // Cases de 8 points du jeu qui ont change, regroupees en rectangles de la fenetre.
+  std::vector<RECT> dirty; uint32_t shown[224 * 288] = {}; std::vector<uint32_t> base; uint64_t lit = 0, looked = 0; volatile LONG serial = 0; LONG based = -1; int bw = 0, bh = 0; bool drawn = false; float idle = 0;
+  int changes(const uint32_t* a, int k, int x, int y) {
+    int n = 0, m = day < .05f ? 0 : 3 * k; std::vector<RECT> open, next; for (int r = 0; r < 36; r++) {
+      bool on[29] = {}; for (int c = 0; c < 28; c++) for (int j = 0; j < 8 && !on[c]; j++) { size_t i = (size_t)(r * 8 + j) * 224 + c * 8; on[c] = memcmp(a + i, shown + i, 32) != 0; }
+      next.clear(); for (int c = 0; c < 28; c++) if (on[c]) { int e = c; while (on[e]) e++; n += e - c; RECT q{x + c * 8 * k, y + r * 8 * k, x + e * 8 * k, y + (r + 1) * 8 * k}; for (auto& o : open) if (o.left == q.left && o.right == q.right) { q.top = o.top; o.right = o.left; break; } next.push_back(q); c = e; }
+      for (auto& o : open) if (o.right > o.left) dirty.push_back(o); open.swap(next); }
+    for (auto& o : open) dirty.push_back(o); for (auto& o : dirty) o = {std::max<LONG>(0, o.left - m), std::max<LONG>(std::min<LONG>(o.top, px(54)), o.top - m), std::min<LONG>(w, o.right + m), std::min<LONG>(ht, o.bottom + m)}; return n;
+  }
+  void patch(const Picture& p, const RECT& r, int k, int x, int y) {
+    Canvas& c = main.c; for (int j = r.top; j < r.bottom; j++) memcpy(c.p + (size_t)j * w + r.left, &base[(size_t)j * w + r.left], (size_t)(r.right - r.left) * 4); shadow(c, p.game, x, y, k, &r); board(c, p.game, x, y, k, r);
+  }
+  // L'image du jeu, agrandie d'un nombre entier : chaque point allume devient un carre.
+  void board(Canvas& c, const uint32_t* a, int x, int y, int k, const RECT& r) {
+    const int i0 = std::max(0, ((int)r.left - x) / k), i1 = std::min(224, ((int)r.right - x + k - 1) / k), j0 = std::max(0, ((int)r.top - y) / k), j1 = std::min(288, ((int)r.bottom - y + k - 1) / k);
+    for (int j = j0; j < j1; j++) for (int i = i0; i < i1; i++) {
+      uint32_t v = a[j * 224 + i]; if (!(v & 0xFFFFFF)) continue; int X0 = std::max<int>(r.left, x + i * k), X1 = std::min<int>(r.right, x + i * k + k), Y0 = std::max<int>(r.top, y + j * k), Y1 = std::min<int>(r.bottom, y + j * k + k); uint32_t t = v >> 24;
+      for (int Y = Y0; Y < Y1; Y++) { uint32_t* o = c.p + (size_t)Y * c.w; for (int X = X0; X < X1; X++) o[X] = t ? Canvas::over(o[X], v & 0xFFFFFF, 1 - t / 255.f) : 0xFF000000 | v; }
+    }
+  }
   enum { STILL, STRETCH, OUT_, IN_ }; int anim = STILL; float at = 0, span = 1; RECT from{}, to{}, zone{}, back{}, target{}, home{}; HINSTANCE inst = 0; HWND veilWindow = 0; Surface main, over; Glass plain, big; bool bigOk = false, shaped = false; float plainFor = -1, plainDay = -1; int pull = 0;
   Picture last{}; std::vector<uint32_t> photo, shade, line; std::vector<uint8_t> mask, mask2;
-  CRITICAL_SECTION lock; std::vector<uint32_t> front, feed; RECT feedAt{}; bool feedOk = false, fresh = false; int fw = 0; HANDLE thread[2] = {}, wake = 0, seek = 0; volatile bool stop = false, can = true, hidden = false; bool hasTarget = false;
+  CRITICAL_SECTION lock; std::vector<uint32_t> front, feed; RECT feedAt{}; bool feedOk = false, fresh = false; int fw = 0; HANDLE thread[2] = {}, wake = 0, seek = 0; volatile bool refresh = false, stop = false, can = true, hidden = false; bool hasTarget = false;
   int least() const { int k = 1; while (wide(k) < 380 * s) k++; return k; }
   int best(const RECT& a) const { int k = 1; while (tall(k + 1) <= (a.bottom - a.top) * 96 / 100 && wide(k + 1) <= a.right - a.left) k++; return k; }
   RECT monitor(bool work) const { MONITORINFO m{}; m.cbSize = sizeof m; GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &m); return work ? m.rcWork : m.rcMonitor; }
@@ -104,19 +142,29 @@ private:
       for (int i = std::max(0, -x0); i < W && x0 + i < c.w; i++) { uint32_t v = p[col[i]]; if (!(v & 0xFFFFFF)) continue; uint32_t t = v >> 24; o[x0 + i] = t ? Canvas::over(o[x0 + i], v & 0xFFFFFF, 1 - t / 255.f) : 0xFF000000 | v; } }
   }
   // Petite ombre douce sous le plateau, de jour seulement.
-  void shadow(Canvas& c, const uint32_t* a, int x, int y, int k) {
-    if (day < .05f) return; int m = 2 * k, W = 224 * k + 2 * m, H = 288 * k + 2 * m, r = std::max(1, k * 2 / 3); mask.assign((size_t)W * H, 0); mask2.resize(mask.size());
-    for (int j = 0; j < 288; j++) for (int i = 0; i < 224; i++) if (uint32_t v = a[j * 224 + i]; v & 0xFFFFFF) for (int q = 0; q < k; q++) memset(&mask[(size_t)(m + j * k + q) * W + m + i * k], 255 - (v >> 24), k);
-    auto pass = [&](const std::vector<uint8_t>& s, std::vector<uint8_t>& d, int st, int n, int o, int lines) { for (int l = 0; l < lines; l++) { int sum = 0; const uint8_t* p = &s[(size_t)l * o]; uint8_t* q = &d[(size_t)l * o]; for (int i = 0; i <= r; i++) sum += p[(size_t)i * st]; for (int i = 0; i < n; i++) { q[(size_t)i * st] = (uint8_t)(sum / (2 * r + 1)); if (i + r + 1 < n) sum += p[(size_t)(i + r + 1) * st]; if (i - r >= 0) sum -= p[(size_t)(i - r) * st]; } } };
-    pass(mask, mask2, 1, W, W, H); pass(mask2, mask, W, H, 1, W); int dy = std::max(1, (int)std::lround(k * .9f));
-    for (int j = 0; j < H; j++) { int Y = y - m + dy + j; if (Y < 0 || Y >= c.h) continue; for (int i = 0; i < W; i++) if (uint8_t v = mask[(size_t)j * W + i]) { int X = x - m + i; if (X >= 0 && X < c.w) { uint32_t& o = c.p[(size_t)Y * c.w + X]; o = Canvas::over(o, 0x1A1838, v / 255.f * .30f * day); } } }
+  void shadow(Canvas& c, const uint32_t* a, int x, int y, int k, const RECT* only = nullptr) {
+    if (day < .05f) return; const int m = 2 * k, r = std::max(1, k * 2 / 3), dy = std::max(1, (int)std::lround(k * .9f));
+    // Zone de l'ombre a dessiner, puis la meme avec la marge du flou.
+    RECT z{x - m, y - m + dy, x + 224 * k + m, y + 288 * k + m + dy}; if (only) { z.left = std::max(z.left, only->left); z.top = std::max(z.top, only->top); z.right = std::min(z.right, only->right); z.bottom = std::min(z.bottom, only->bottom); } z.left = std::max<LONG>(z.left, 0); z.top = std::max<LONG>(z.top, 0); z.right = std::min<LONG>(z.right, c.w); z.bottom = std::min<LONG>(z.bottom, c.h); if (z.right <= z.left || z.bottom <= z.top) return;
+    const int ox = z.left - r, oy = z.top - dy - r, W = z.right - z.left + 2 * r, H = z.bottom - z.top + 2 * r; mask.assign((size_t)W * H, 0); mask2.resize(mask.size());
+    const int i0 = std::max(0, (ox - x) / k), i1 = std::min(224, (ox + W - x + k - 1) / k), j0 = std::max(0, (oy - y) / k), j1 = std::min(288, (oy + H - y + k - 1) / k);
+    for (int j = j0; j < j1; j++) for (int i = i0; i < i1; i++) if (uint32_t v = a[j * 224 + i]; v & 0xFFFFFF) { int X0 = std::max(0, x + i * k - ox), X1 = std::min(W, x + i * k + k - ox); if (X1 > X0) for (int q = std::max(0, y + j * k - oy); q < std::min(H, y + j * k + k - oy); q++) memset(&mask[(size_t)q * W + X0], 255 - (v >> 24), X1 - X0); }
+    auto pass = [&](const std::vector<uint8_t>& s, std::vector<uint8_t>& d, int st, int n, int o, int lines) { for (int l = 0; l < lines; l++) { int sum = 0; const uint8_t* p = &s[(size_t)l * o]; uint8_t* q = &d[(size_t)l * o]; for (int i = 0; i <= r && i < n; i++) sum += p[(size_t)i * st]; for (int i = 0; i < n; i++) { q[(size_t)i * st] = (uint8_t)(sum / (2 * r + 1)); if (i + r + 1 < n) sum += p[(size_t)(i + r + 1) * st]; if (i - r >= 0) sum -= p[(size_t)(i - r) * st]; } } };
+    pass(mask, mask2, 1, W, W, H); pass(mask2, mask, W, H, 1, W);
+    for (int Y = z.top; Y < z.bottom; Y++) { const uint8_t* q = &mask[(size_t)(Y - z.top + r) * W + r]; uint32_t* o = c.p + (size_t)Y * c.w; for (int X = z.left; X < z.right; X++) if (uint8_t v = q[X - z.left]) o[X] = Canvas::over(o[X], 0x1A1838, v / 255.f * .30f * day); }
   }
   void words(Canvas& c, const Picture& p, int x, int y, int k) { if (p.strip) { int q = std::max(std::min(2, k), k - 1); blit(c, p.strip, p.stripW, 8, 224, (float)(x + px(26)), y + 32 * s - 4 * q, (float)q); } }
-  void compose(const Picture& p) {
-    if (!IsIconic(h)) GetWindowRect(h, &home); last = p; Canvas& c = main.c; size_t n = (size_t)w * ht; bool ok = false; EnterCriticalSection(&lock); if (front.size() == n && fw == w) { memcpy(c.p, front.data(), n * 4); ok = true; } LeaveCriticalSection(&lock);
-    if (!ok) { if (plainFor != veil || plainDay != day) { plain.veil = plainFor = veil; plain.day = plainDay = day; plain.plain(); } memcpy(c.p, plain.out.data(), n * 4); }
-    int k, x, y; area(k, x, y); if (p.fx) p.fx->light(c, k, x, y, s, day); shadow(c, p.game, x, y, k); blit(c, p.game, 224, 288, 224, (float)x, (float)y, (float)k); words(c, p, 0, 0, k); ui.gk = k; ui.gx = x; ui.gy = y; ui.draw(c, 0, 0, w, ht, corner()); if (p.ask) blit(c, p.ask, 224, 288, 224, (float)x, (float)y, (float)k);
+  // Le verre et la lumiere, gardes d'une image a l'autre ; puis, par-dessus, l'ombre, le jeu et les boutons.
+  void ground(const Picture& p, int k, int x, int y) {
+    size_t n = (size_t)w * ht; base.resize(n); bool ok = false; EnterCriticalSection(&lock); based = serial; if (front.size() == n && fw == w) { memcpy(base.data(), front.data(), n * 4); ok = true; } LeaveCriticalSection(&lock); bw = w; bh = ht;
+    if (!ok) { if (plainFor != veil || plainDay != day) { plain.veil = plainFor = veil; plain.day = plainDay = day; plain.plain(); } memcpy(base.data(), plain.out.data(), n * 4); }
+    if (p.fx) { Perf::Span q(P_, Perf::NEON); Canvas b; b.p = base.data(); b.w = w; b.h = ht; p.fx->light(b, k, x, y, s, day); }
   }
+  void compose(const Picture& p) {
+    if (!IsIconic(h)) GetWindowRect(h, &home); last = p; Canvas& c = main.c; int k, x, y; area(k, x, y); uint64_t now = p.fx ? p.fx->key() : 0; if (now != grounded || based != serial || bw != w || bh != ht || groundDay != day || (now >> 63)) { ground(p, k, x, y); grounded = now; groundDay = day; }
+    memcpy(c.p, base.data(), base.size() * 4); shadow(c, p.game, x, y, k); board(c, p.game, x, y, k, {0, 0, w, ht}); words(c, p, 0, 0, k); ui.gk = k; ui.gx = x; ui.gy = y; { Perf::Span q(P_, Perf::UI_); ui.draw(c, 0, 0, w, ht, corner()); } if (p.ask) blit(c, p.ask, 224, 288, 224, (float)x, (float)y, (float)k); drawn = true; lit = looked = 0;
+  }
+  uint64_t grounded = 0; float groundDay = -1;
 
   // ---- animations : une fenetre de passage dessine le mouvement, la vraie est masquee pendant ce temps
   bool photograph(const RECT& r) {  // le bureau sans le jeu
@@ -140,11 +188,11 @@ private:
     if (anim == STRETCH) {
       float e = easeInOut(t); auto mid = [&](int a, int b) { return a + (b - a) * e; }; float l = mid(from.left, to.left) - zone.left, tp = mid(from.top, to.top) - zone.top, r = mid(from.right, to.right) - zone.left, b = mid(from.bottom, to.bottom) - zone.top, rad = oldRadius + (corner() - oldRadius) * e;
       int x0 = (int)std::lround(l), y0 = (int)std::lround(tp), W = (int)std::lround(r) - x0, H = (int)std::lround(b) - y0; std::fill(c.p, c.p + (size_t)c.w * c.h, 0u); if (!bigOk) { plain.veil = veil; plain.day = day; plain.plain(); plainFor = veil; plainDay = day; } uint32_t flat = bigOk ? 0 : plain.out[(size_t)ht / 2 * w + w / 2];
-      for (int y = std::max(0, y0); y < std::min(c.h, y0 + H); y++) {
+      const int y1 = std::max(0, y0); spread(std::min(c.h, y0 + H) - y1, 32, [&](int first, int end) { for (int y = y1 + first; y < y1 + end; y++) {
         uint32_t* o = c.p + (size_t)y * c.w; int a = std::max(0, x0), n = std::min(c.w, x0 + W) - a; if (n < 1) continue; if (bigOk) big.row(a, y, n, o + a); else std::fill(o + a, o + a + n, flat);
         int v = std::min(y - y0, y0 + H - 1 - y), edge = (int)std::ceil(5 * s), reach = v < rad + edge ? (int)rad + edge : edge; if (rad < 1) continue;
         for (int i = 0; i < W; i++) { if (i == reach && v >= edge && W > 2 * reach) i = W - reach; int X = x0 + i; if (X < 0 || X >= c.w) continue; float nx, ny, d = Glass::edge(i + .5f, y - y0 + .5f, (float)W, (float)H, rad, nx, ny); int g = Glass::glow(d, nx, ny, 0, s); if (g) o[X] = Canvas::over(o[X], 0xFFFFFF, std::min(1.f, g / 230.f)); if (d < .5f) o[X] = Glass::mul(o[X], (int)(255 * clamp01(d + .5f))); }
-      }
+      } });
       int k0, k1, bx0, by0, bx1, by1; area(from.right - from.left, from.bottom - from.top, k0, bx0, by0); area(to.right - to.left, to.bottom - to.top, k1, bx1, by1); float k = k0 + (k1 - k0) * e; blit(c, p.game, 224, 288, 224, x0 + mid(bx0, bx1), y0 + mid(by0, by1), k);
       ui.draw(c, x0, y0, W, H, rad);
     } else { float q = anim == OUT_ ? t : 1 - t; genie(c, main.c.p, w, ht, from.left - zone.left, from.top - zone.top, (to.left + to.right) / 2.f - zone.left, (to.top + to.bottom) / 2.f - zone.top, (to.right - to.left) * .7f, q); }
@@ -158,35 +206,39 @@ private:
 
   // ---- fond : un fil a part photographie ce qu'il y a derriere la fenetre, qui est absente de sa propre photo
   bool hide(bool on) {
-    EnterCriticalSection(&lock); bool ok = true;
+    bool ok = true, wait = false; EnterCriticalSection(&lock);
 #ifndef TEST
-    if (on != hidden) { ok = SetWindowDisplayAffinity(h, on ? WDA_EXCLUDEFROMCAPTURE : 0); if (ok && on) { DwmFlush(); DwmFlush(); } }
+    if (on != hidden) { ok = SetWindowDisplayAffinity(h, on ? WDA_EXCLUDEFROMCAPTURE : 0); wait = ok && on; }
 #endif
-    if (ok) hidden = on; LeaveCriticalSection(&lock); return ok;
+    if (ok) hidden = on; LeaveCriticalSection(&lock); if (wait) { DwmFlush(); DwmFlush(); } return ok; // l'attente se fait sans bloquer le dessin
   }
   bool copy(HDC to, const RECT& r) {
 #ifdef TEST
     static HDC fdc = 0; if (!fdc) { fdc = CreateCompatibleDC(0); HBITMAP f = (HBITMAP)LoadImageW(0, L"fond.bmp", IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE | LR_CREATEDIBSECTION); if (!f) return false; SelectObject(fdc, f); }
-    return BitBlt(to, 0, 0, r.right - r.left, r.bottom - r.top, fdc, r.left, r.top, SRCCOPY);
+    int slip = check && checked > 1500 && checked < 2300 ? GetTickCount() / 40 % 90 : 0; return BitBlt(to, 0, 0, r.right - r.left, r.bottom - r.top, fdc, r.left - slip, r.top, SRCCOPY);
 #else
     HDC d = GetDC(0); BOOL ok = BitBlt(to, 0, 0, r.right - r.left, r.bottom - r.top, d, r.left, r.top, SRCCOPY); ReleaseDC(0, d); return ok;
 #endif
   }
   void watch() {
     Glass g; Surface m; RECT seenAt{}; std::vector<uint32_t> seen, given; float v0 = -1, d0 = -1, r0 = -1, b0 = -1;
+    // Photographier le bureau coute cher et peut retenir l'affichage de Windows : on espace les photos quand rien ne bouge derriere, et selon le temps qu'elles prennent.
+    double next = 0, quiet = 0, moveAt = 0; RECT placed{};
     while (!stop) {
-      WaitForSingleObject(wake, 30); if (stop) break; bool fed = false; RECT r; EnterCriticalSection(&lock); float v = veil, d = day, b = blur; if (feedOk) { given.swap(feed); r = feedAt; fed = true; } LeaveCriticalSection(&lock);
+      const bool follow = live && !full; // en plein ecran, une photo coute trop cher pour etre refaite sans arret
+      bool woken = WaitForSingleObject(wake, 30) == WAIT_OBJECT_0; if (stop) break; bool fed = false; RECT r; EnterCriticalSection(&lock); float v = veil, d = day, b = blur; if (feedOk) { given.swap(feed); r = feedAt; fed = true; } LeaveCriticalSection(&lock);
       bool changed = v != v0 || d != d0 || b != b0; float rad;
       if (fed) { seen.swap(given); rad = corner(); }
       else {
         if (busy() || !can || IsIconic(h) || !IsWindowVisible(h) || !GetWindowRect(h, &r)) continue; int W = r.right - r.left, H = r.bottom - r.top; if (W < 8 || H < 8) continue; rad = corner();
-        bool moved = !EqualRect(&r, &seenAt); if (live || moved) {
+        double t = Perf::now(); if (!EqualRect(&r, &placed)) { placed = r; moveAt = t; } bool moved = !EqualRect(&r, &seenAt); if (!follow && moved && seen.size() && !woken && t - moveAt < 120 && W == seenAt.right - seenAt.left) continue; // sans suivi, on attend la fin du deplacement
+        bool due = moved || (follow && t >= next) || (!follow && refresh); if (due) { refresh = false;
           if (!hide(true)) { can = false; continue; } // Windows trop ancien : on garde le voile transparent
-          m.size(W, H); if (!m.c.p || !copy(m.dc, r)) continue; GdiFlush(); if (busy()) continue; size_t n = (size_t)W * H; if (seen.size() == n && !memcmp(seen.data(), m.c.p, n * 4)) { seenAt = r; if (!changed) continue; } else { seen.assign(m.c.p, m.c.p + n); fed = true; }
-        } else { hide(false); if (!changed) continue; }
+          m.size(W, H); { Perf::Span q(P_, Perf::GRAB); if (!m.c.p || !copy(m.dc, r)) continue; GdiFlush(); } if (busy()) continue; double cost = Perf::now() - t; size_t n = (size_t)W * H; bool same = seen.size() == n && !memcmp(seen.data(), m.c.p, n * 4); if (!same) quiet = t; next = t + std::max(cost * 8, t - quiet > 500 ? 250. : 50.); if (same) { seenAt = r; if (!changed) continue; } else { seen.assign(m.c.p, m.c.p + n); fed = true; }
+        if (!shy) hide(false); } else { if (hidden != shy) hide(shy); if (!changed) continue; }
       }
-      int W = r.right - r.left, H = r.bottom - r.top; seenAt = r; if (seen.size() != (size_t)W * H) continue; g.prepare(W, H, s, rad); if (fed || !g.sourced(W, H) || r0 != rad || b != b0) { g.source(seen.data(), W, H, s, Glass::fogOf(b), Glass::cleanOf(b)); float mean = 0, busy = 0; g.study(mean, busy); behind = mean; busy_ = busy; b0 = b; } g.veil = v0 = v; g.day = d0 = d; r0 = rad; g.render();
-      EnterCriticalSection(&lock); front.swap(g.out); fw = W; feedOk = false; LeaveCriticalSection(&lock); g.out.resize((size_t)W * H);
+      int W = r.right - r.left, H = r.bottom - r.top; seenAt = r; if (seen.size() != (size_t)W * H) continue; g.prepare(W, H, s, rad); if (fed || !g.sourced(W, H) || r0 != rad || b != b0) { Perf::Span q(P_, Perf::BLUR); g.source(seen.data(), W, H, s, Glass::fogOf(b), Glass::cleanOf(b)); float mean = 0, busy = 0; g.study(mean, busy); behind = mean; busy_ = busy; b0 = b; } g.veil = v0 = v; g.day = d0 = d; r0 = rad; { Perf::Span q(P_, Perf::GLASS); g.render(); }
+      EnterCriticalSection(&lock); front.swap(g.out); fw = W; feedOk = false; serial++; LeaveCriticalSection(&lock); g.out.resize((size_t)W * H);
     }
     m.free();
   }

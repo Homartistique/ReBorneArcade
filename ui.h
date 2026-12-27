@@ -64,8 +64,14 @@ struct Canvas {
   // Rectangle arrondi ; stroke > 0 : seulement le contour, vers l'interieur ; n > 2 : coin continu (« squircle »).
   void round(float x, float y, float W, float H, float r, uint32_t rgb, float a, float stroke = 0, float n = 2) {
     r = std::min(r, std::min(W, H) / 2); float cx = x + W / 2, cy = y + H / 2; int x0 = std::max(0, (int)x - 1), x1 = std::min(w, (int)(x + W) + 2), y0 = std::max(0, (int)y - 1), y1 = std::min(h, (int)(y + H) + 2);
-    for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) {
+    for (int j = y0; j < y1; j++) {
+      // Loin des bords, la distance ne depend pas de x : un seul calcul par ligne.
+      const float v = j + .5f - cy, flat = std::fabs(v) <= H / 2 - r ? W / 2 - 1.5f - stroke : W / 2 - r - 1; int a0 = (int)std::ceil(cx - flat), a1 = (int)std::floor(cx + flat); const bool wide = flat > 0 && a1 - a0 > 8;
+      if (wide) { float d = box(0, v, W / 2, H / 2, r, n), c = std::fabs(v) <= H / 2 - r && !stroke ? std::min(1.f, cover(d)) : cover(d); if (stroke > 0) c -= cover(d + stroke); if (c * a > .002f && j >= std::max(0, cy0) && j < std::min(h, cy1)) { float k = std::min(1.f, c * a); uint32_t* o = p + (size_t)j * w; for (int i = std::max(std::max(a0, 0), cx0), e = std::min(std::min(a1, w), cx1); i < e; i++) o[i] = over(o[i], rgb, k); } }
+      for (int i = x0; i < x1; i++) {
+      if (wide && i >= a0 && i < a1) { i = a1; if (i >= x1) break; }
       float d = box(i + .5f - cx, j + .5f - cy, W / 2, H / 2, r, n), c = cover(d); if (stroke > 0) c -= cover(d + stroke); if (c > 0) dot(i, j, rgb, c * a);
+      }
     }
   }
   void line(float ax, float ay, float bx, float by, float t, uint32_t rgb, float a) {

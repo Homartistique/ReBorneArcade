@@ -7,6 +7,7 @@
 #include <vector>
 #include "game.h"
 #include "ui.h"
+#include "parallel.h"
 
 struct Neon {
   int power = 1;                                        // 0 coupe, 1 doux, 2 fort
@@ -37,6 +38,7 @@ struct Neon {
       if (life && !was.life) { add({px, py, 60, 0, 1.2f, 0, .5f, 0xFFF0B0, 0}); rims.push_back({0, 1.2f, .4f, 0xFFF0B0}); }
     }
     float to = die ? std::min(1.f, die / 9.f) : 0; if (die && dark < .02f) { spotX = px; spotY = py; } dark += (to - dark) * std::min(1.f, dt * (die ? 4.f : 2.2f)); charge += ((power_ ? 1.f : 0.f) - charge) * std::min(1.f, dt * (power_ ? 5.f : 1.8f));
+    if (std::fabs(to - dark) < .004f) dark = to; if (std::fabs((power_ ? 1.f : 0.f) - charge) < .004f) charge = power_;
     was = {eat, fx, st, life, pop, power_}; step(dt);
   }
   void step(float dt) {
@@ -69,11 +71,11 @@ struct Neon {
     for (int y = 0; y < 144; y++) for (int x = 0; x < 112; x++) { int X = x + gx, Yy = y + gy; if (X < w && Yy < h) for (int q = 0; q < 3; q++) field[((size_t)Yy * w + X) * 3 + q] = glow[(size_t)(y * 112 + x) * 3 + q] * 1.9f; }
     for (int i = 0; i < 2; i++) soften(w, h, 2);
     float edge[3] = {}; for (auto& r : rims) if (r.age > 0) { float q = r.age / r.life, f = std::min(1.f, r.age / .06f) * (1 - q) * (1 - q); add3(edge, r.rgb, r.gain * f); } add3(edge, accent, charge * .34f); add3(edge, 0xFFFFFF, white * .5f);
-    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
+    spread(h, 16, [&](int from, int to) { for (int j = from; j < to; j++) for (int i = 0; i < w; i++) {
       float X = x0 + (i + .5f) * step, Yy = y0 + (j + .5f) * step, o[3]; at((X - ox) / k, (Yy - oy) / k, o); float d = std::max(0.f, std::min(std::min(X, c.w - X), std::min(Yy, c.h - Yy))) / s, e = std::exp(-d / 9) * .85f + std::exp(-d / 34) * .28f; float* f = &field[((size_t)j * w + i) * 3];
       add3(o, accent, charge * .10f / .42f); if (white > .004f) { float u = ((X - ox) / k - 112) / 70, v = ((Yy - oy) / k - 146) / 34; add3(o, 0xFFFFFF, white * .5f * std::exp(-u * u - v * v)); }
       for (int q = 0; q < 3; q++) f[q] += (o[q] * .42f + edge[q] * e) * P;
-    }
+    } });
     // Vers des entiers : bleu, vert, rouge et assombrissement. En clair, la couleur se pose en retirant les autres.
     cells.resize((size_t)w * h * 4); const bool paper = day > .5f, deep = dark > .004f; const float fade = std::fabs(day * 2 - 1) * 255 * 64;
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
@@ -81,8 +83,8 @@ struct Neon {
       for (int q = 0; q < 3; q++) o[2 - q] = (short)((paper ? (v[q] - top) * .8f : v[q]) * fade); o[3] = deep ? (short)(16384 * dim((x0 + (i + .5f) * step - ox) / k, (y0 + (j + .5f) * step - oy) / k)) : 0;
     }
     // Agrandissement lisse : d'une case a la suivante, la lumiere avance d'un pas constant.
-    row.resize((size_t)w * 4); const __m128i none = _mm_setzero_si128(), rgb = _mm_set_epi16(0, -1, -1, -1, 0, -1, -1, -1);
-    for (int y = 0; y < c.h; y++) {
+    const __m128i none = _mm_setzero_si128(), rgb = _mm_set_epi16(0, -1, -1, -1, 0, -1, -1, -1);
+    spread(c.h, 32, [&](int from, int to) { std::vector<short> row((size_t)w * 4); for (int y = from; y < to; y++) {
       float fy = (y + .5f - y0) / step - .5f; int j = std::max(0, std::min(h - 2, (int)std::floor(fy))), v = (int)(256 * std::max(0.f, std::min(1.f, fy - j))); const short *a = &cells[(size_t)j * w * 4], *b = a + w * 4; for (int i = 0; i < w * 4; i++) row[i] = (short)(a[i] + ((b[i] - a[i]) * v >> 8));
       uint32_t* p = c.p + (size_t)y * c.w;
       for (int i = 0, x = (int)x0 + k; i + 1 < w && x < c.w; i++, x += step) {
@@ -96,11 +98,13 @@ struct Neon {
           if (two) _mm_storel_epi64((__m128i*)(p + u), px); else { _mm_storel_epi64((__m128i*)t, px); if (u >= 0) p[u] = t[0]; if (u + 1 < c.w) p[u + 1] = t[1]; }
         }
       }
-    }
+    } });
   }
+  // Change des que la lumiere change ; stable quand rien ne bouge, meme super-pastille active.
+  uint64_t key() const { static uint64_t n = 0; if (!lights.empty() || !rims.empty()) return ++n | 1ull << 63; if (idle()) return 0; uint64_t v = 1469598103934665603ull; for (float f : {charge, dark, white, spotX, spotY}) v = (v ^ (uint32_t)std::lround(f * 1000)) * 1099511628211ull; return ((v ^ accent) * 1099511628211ull ^ (uint32_t)power) >> 1 | 1; }
 
 private:
-  struct Was { int eat = 0, fx = 0, st = 0, life = 0, pop = 0; bool power = false; } was; float since = 9; std::vector<float> glow, field, tmp; std::vector<short> cells, row;
+  struct Was { int eat = 0, fx = 0, st = 0, life = 0, pop = 0; bool power = false; } was; float since = 9; std::vector<float> glow, field, tmp; std::vector<short> cells;
   void add(const Light& l) { if (lights.size() < 12) lights.push_back(l); }
   float strength() const { return power == 1 ? .62f : 1.15f; }
   static void add3(float o[3], uint32_t c, float k) { o[0] += (c >> 16 & 255) / 255.f * k; o[1] += (c >> 8 & 255) / 255.f * k; o[2] += (c & 255) / 255.f * k; }

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "parallel.h"
 
 struct Glass {
   static constexpr float SQUIRCLE = 3.4f;
@@ -52,20 +53,20 @@ struct Glass {
   }
   // Une ligne du fond, de n points a partir de x,y.
   void row(int x, int y, int n, uint32_t* o) {
-    int Y = std::min((bh - 1) * 256, std::max(0, (y * 256 + 128) / step - 128)), a = Y >> 8, b = std::min(bh - 1, a + 1); line_.resize(bw + 1); const uint32_t *p = &body[(size_t)a * bw], *q = &body[(size_t)b * bw]; uint32_t v = Y & 255;
+    int Y = std::min((bh - 1) * 256, std::max(0, (y * 256 + 128) / step - 128)), a = Y >> 8, b = std::min(bh - 1, a + 1); static thread_local std::vector<uint32_t> line_; line_.resize(bw + 1); const uint32_t *p = &body[(size_t)a * bw], *q = &body[(size_t)b * bw]; uint32_t v = Y & 255;
     for (int i = 0; i < bw; i++) line_[i] = lerp(p[i], q[i], v); line_[bw] = line_[bw - 1];
     int X = (x * 256 + 128) / step - 128, dx = 256 / step, top = (bw - 1) * 256; for (int i = 0; i < n; i++, X += dx) { int k = X < 0 ? 0 : X > top ? top : X; o[i] = 0xFF000000 | lerp(line_[k >> 8], line_[(k >> 8) + 1], k & 255); }
   }
   // ox, oy : place du verre dans l'image source.
   void render(int ox = 0, int oy = 0) {
-    dress(); std::vector<uint32_t> r(w);
-    for (int y = 0; y < h; y++) {
+    dress();
+    spread(h, 32, [&](int from, int to) { for (int y = from; y < to; y++) {
       const P* p = &px[(size_t)y * w]; uint32_t* o = &out[(size_t)y * w]; row(ox, oy + y, w, o);
       for (int x = 0; x < w; x++, p++) if (p->sharp | p->rim | (p->a ^ 255)) {
         int X = (x + ox) * 16 + p->dx, Y = (y + oy) * 16 + p->dy; uint32_t e = mix(half, hw, hh, X * 8 - 64, Y * 8 - 64), c = lerp(mix(soft, qw, qh, X * 4 - 96, Y * 4 - 96), e, std::max<int>(p->sharp, clear));
         uint32_t v = 0xFF000000 | tone(c, p->sharp, p->rim); o[x] = p->a == 255 ? v : mul(v, p->a);
       }
-    }
+    } });
   }
   // Sans image derriere : un simple voile, laisse passer par Windows.
   void plain() {
@@ -86,7 +87,7 @@ struct Glass {
 
 private:
   struct P { int16_t dx, dy; uint8_t a, rim, sharp; };
-  std::vector<P> px; std::vector<uint32_t> whole, half, soft, body, tmp, line_; int hw = 0, hh = 0, qw = 0, qh = 0, bw = 0, bh = 0, step = 4, sw = 0, sh = 0, clear = 0; float base = 0, curve0 = 0; int tint[3] = {}, A = 0, adapt = 0;
+  std::vector<P> px; std::vector<uint32_t> whole, half, soft, body, tmp; int hw = 0, hh = 0, qw = 0, qh = 0, bw = 0, bh = 0, step = 4, sw = 0, sh = 0, clear = 0; float base = 0, curve0 = 0; int tint[3] = {}, A = 0, adapt = 0;
   void setup() { base = .10f + .90f * veil; A = (int)(256 * base); adapt = (int)(150 * std::min(1.f, veil * 2.4f)); const int n[3] = {15, 11, 11}, d[3] = {252, 248, 247}; for (int i = 0; i < 3; i++) tint[i] = (int)(n[i] + (d[i] - n[i]) * day); }
   // Le voile se renforce la ou l'image gene la lecture : zones claires la nuit, sombres le jour.
   uint32_t tone(uint32_t c, int sharp, int rim) const {

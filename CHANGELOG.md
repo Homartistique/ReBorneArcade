@@ -1,5 +1,17 @@
 # Patch notes
 
+## 1.1.0 (27 décembre 2026)
+Le jeu est beaucoup plus léger.
+
+### Fluidité
+- Le jeu ne redessine que ce qui change à l'écran, au lieu de l'image entière à chaque fois.
+- Le bureau derrière la fenêtre est photographié moins souvent quand rien ne bouge.
+- En plein écran, le fond ne suit plus en direct ce qui bouge derrière : il se met à jour quand on revient sur le jeu.
+
+### Réglages
+- Mode performance : fond fixe, pas de lumière néon sur le verre, pas d'animation de fenêtre.
+- Animations de la fenêtre (plein écran, réduction, ouverture) : réglage séparé, grisé quand le mode performance est actif.
+
 ## 1.0.0 (27 décembre 2026)
 Première version sur GitHub.
 
