@@ -9,7 +9,7 @@ Le jeu est beaucoup plus léger.
 - En plein écran, le fond ne suit plus en direct ce qui bouge derrière : il se met à jour quand on revient sur le jeu.
 
 ### Réglages
-- Limiteur d'images par seconde, de 60 (la vitesse de la borne) jusqu'à la fréquence de l'écran.
+- Limiteur d'images par seconde, de 30 jusqu'à la fréquence de l'écran.
 - Mode performance : fond fixe, pas de lumière néon sur le verre, pas d'animation de fenêtre.
 - Animations de la fenêtre (plein écran, réduction, ouverture) : réglage séparé, grisé quand le mode performance est actif.
 
