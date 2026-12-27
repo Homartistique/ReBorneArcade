@@ -114,7 +114,7 @@ static void loadSettings(){Settings&o=V.ui.set;N.easy=get(L"facile",0,0,1);N.spe
   // Par defaut, les lettres placees comme ZQSD, quel que soit le clavier.
   const int d[8]={(int)MapVirtualKeyW(0x11,MAPVK_VSC_TO_VK),(int)MapVirtualKeyW(0x1E,MAPVK_VSC_TO_VK),(int)MapVirtualKeyW(0x1F,MAPVK_VSC_TO_VK),(int)MapVirtualKeyW(0x20,MAPVK_VSC_TO_VK),VK_UP,VK_LEFT,VK_DOWN,VK_RIGHT};
   bool swap=get(L"joueur1_fleches",0,0,1);for(int i=0;i<8;i++)bound[i/4][i%4]=get(KEYS[i],d[swap?i^4:i],1,254);nameKeys();}
-// Records : une partie seul (ou tour a tour) compte, a deux non. Un par difficulte, gardes dans PacMan.ini.
+// Records : une partie seul (ou tour a tour) compte, a deux non. Un par difficulte, gardes dans ReBorneArcade.ini.
 static bool counting=false;static int before_=0;
 static void keepHigh(){if(!counting||inMenu)return;int v=G.high();if(v>N.high[N.easy!=0]&&v<=999990){N.high[N.easy!=0]=v;}}
 static void playName(const std::wstring&raw){N.setName(raw);std::string o;for(wchar_t c:N.name)if(c<128)o+=(char)c;L.user=Online::clean(o,26);}
@@ -246,7 +246,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   case WM_DESTROY:keepHigh();if(counting&&!inMenu)save();V.close();L.close();quit=true;PostQuitMessage(0);return 0;}
   return DefWindowProcW(h,m,w,l);}
 static bool readFile(const std::wstring&n,Bytes&b){HANDLE f=CreateFileW(n.c_str(),GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,0,0);if(f==INVALID_HANDLE_VALUE)return false;DWORD s=GetFileSize(f,0),g=0;bool ok=s!=INVALID_FILE_SIZE&&s<(16u<<20);if(ok){b.resize(s);ok=!s||(ReadFile(f,b.data(),s,&g,0)&&g==s);}CloseHandle(f);return ok;}
-static int stop(const std::string&u){int n=MultiByteToWideChar(CP_UTF8,0,u.c_str(),-1,0,0);std::wstring w(n,0);MultiByteToWideChar(CP_UTF8,0,u.c_str(),-1,&w[0],n);MessageBoxW(0,w.c_str(),L"Pac-Man",MB_ICONINFORMATION);return 1;}
+static int stop(const std::string&u){int n=MultiByteToWideChar(CP_UTF8,0,u.c_str(),-1,0,0);std::wstring w(n,0);MultiByteToWideChar(CP_UTF8,0,u.c_str(),-1,&w[0],n);MessageBoxW(0,w.c_str(),L"ReBorneArcade",MB_ICONINFORMATION);return 1;}
 int WINAPI wWinMain(HINSTANCE hi,HINSTANCE,PWSTR,int){
   wchar_t p[32768];GetModuleFileNameW(0,p,32768);std::wstring dir=p;dir.resize(dir.find_last_of(L'\\')+1);
   Bytes z,r[10];if(!readFile(dir+L"pacman.zip",z))return stop("Pose ton fichier pacman.zip dans le même dossier que ce programme, puis relance-le.\n\nLe jeu ne contient pas la ROM : il la lit dans ton fichier.");
@@ -256,7 +256,7 @@ int WINAPI wWinMain(HINSTANCE hi,HINSTANCE,PWSTR,int){
   namco_init(M,&d);
   WSADATA wsa;WSAStartup(MAKEWORD(2,2),&wsa);
   if(!G.boot(M))return stop("La borne n'a pas démarré avec ce fichier pacman.zip.");
-  ini=dir+L"PacMan.ini";loadSettings();autoLight=windowsLight();FX.accent=windowsAccent();
+  ini=dir+L"ReBorneArcade.ini";CopyFileW((dir+L"PacMan.ini").c_str(),ini.c_str(),TRUE);/* reglages d avant le changement de nom */loadSettings();autoLight=windowsLight();FX.accent=windowsAccent();
   wchar_t un[257];DWORD ul=257;if(GetUserNameW(un,&ul)){wchar_t fo[1024];int n=FoldStringW(MAP_COMPOSITE,un,-1,fo,1024);if(n>0){CharUpperW(fo);windowsName=fo;}}
   {wchar_t ps[64]={};GetPrivateProfileStringW(L"Pac-Man",L"pseudo",L"",ps,64,ini.c_str());playName(ps[0]?ps:windowsName);}
   auto plain=[](const std::wstring&v){std::string o;for(wchar_t c:v)if(c<128)o+=(char)c;return Online::clean(o,26);};wchar_t cn[256];DWORD cl=256;if(GetComputerNameW(cn,&cl))L.machine=plain(cn).substr(0,15);
@@ -267,7 +267,7 @@ int WINAPI wWinMain(HINSTANCE hi,HINSTANCE,PWSTR,int){
   U.check();
 #endif
   SetProcessDPIAware();WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=hi;wc.lpszClassName=L"PacManBorne";wc.hCursor=LoadCursor(0,IDC_ARROW);wc.hIcon=LoadIconW(hi,MAKEINTRESOURCEW(1));RegisterClassW(&wc);
-  W=V.create(hi,L"PacManBorne",L"Pac-Man");
+  W=V.create(hi,L"PacManBorne",L"ReBorneArcade");
   audioInit();S.make(r[8].data());Bruits(G).fill(S,r[8].data());for(int i=0;i<Sounds::COUNT;i++){Bytes b;std::vector<int16_t>v;if(readFile(dir+L"sons\\"+Sounds::file(i)+L".wav",b)&&Sounds::wav(b,v)){S.pcm[i]=v;if(i==Sounds::MOVE)S.other.clear();}}
   {WAVEFORMATEX f{WAVE_FORMAT_PCM,2,44100,176400,4,16,0};if(waveOutOpen(&so,WAVE_MAPPER,&f,0,0,0))so=0;}draw();ShowWindow(W,SW_SHOW);
   MSG m;while(!quit){while(PeekMessageW(&m,0,0,0,PM_REMOVE)){if(m.message==WM_QUIT)quit=true;TranslateMessage(&m);DispatchMessageW(&m);}if(quit)break;step();if(IsIconic(W)||FAILED(DwmFlush()))Sleep(8);}

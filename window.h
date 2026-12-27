@@ -197,7 +197,7 @@ private:
     while (!stop && a) {
       WaitForSingleObject(seek, INFINITE); if (stop) break; Sleep(700); HWND bar = FindWindowW(L"Shell_TrayWnd", 0); IUIAutomationElement* e = 0; if (!bar || FAILED(a->ElementFromHandle(bar, &e)) || !e) continue;
       VARIANT v; v.vt = VT_I4; v.lVal = 50000; IUIAutomationCondition* c = 0; IUIAutomationElementArray* l = 0; a->CreatePropertyCondition(30003, v, &c); int n = 0; if (c && SUCCEEDED(e->FindAll(TreeScope_Descendants, c, &l)) && l) l->get_Length(&n);
-      for (int i = 0; i < n; i++) { IUIAutomationElement* b = 0; if (FAILED(l->GetElement(i, &b)) || !b) continue; BSTR t = 0; RECT q{}; if (SUCCEEDED(b->get_CurrentName(&t)) && t && !wcsncmp(t, L"Pac-Man", 7) && SUCCEEDED(b->get_CurrentBoundingRectangle(&q)) && q.right > q.left) { target = q; hasTarget = true; } if (t) SysFreeString(t); b->Release(); }
+      for (int i = 0; i < n; i++) { IUIAutomationElement* b = 0; if (FAILED(l->GetElement(i, &b)) || !b) continue; BSTR t = 0; RECT q{}; if (SUCCEEDED(b->get_CurrentName(&t)) && t && !wcsncmp(t, L"ReBorneArcade", 13) && SUCCEEDED(b->get_CurrentBoundingRectangle(&q)) && q.right > q.left) { target = q; hasTarget = true; } if (t) SysFreeString(t); b->Release(); }
       if (l) l->Release(); if (c) c->Release(); e->Release();
     }
     if (a) a->Release(); CoUninitialize();

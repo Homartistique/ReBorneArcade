@@ -7,7 +7,7 @@ Un lecteur pour la borne d'arcade Pac-Man de 1980, dans une fenêtre moderne en 
 ## Jouer
 1. Mettre `ReBorneArcade.exe` dans un dossier, sous Windows 10 ou 11 en 64 bits.
 2. Poser à côté ton propre `pacman.zip` (jeu MAME « pacman », version Midway, 10 fichiers, vérifiés au lancement).
-3. Lancer `ReBorneArcade.exe`. Les réglages sont gardés dans `PacMan.ini`, à côté.
+3. Lancer `ReBorneArcade.exe`. Les réglages sont gardés dans `ReBorneArcade.ini`, à côté.
 
 ## Ce qu'il y a dedans
 Les nouveautés de chaque version sont dans [CHANGELOG.md](CHANGELOG.md).
