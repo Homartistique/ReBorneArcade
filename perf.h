@@ -11,7 +11,7 @@
 #include <pdhmsg.h>
 
 struct Perf {
-  enum Part { GAME, COMPOSE, NEON, UI_, SHOW, WAIT, PART, GRAB, COMPARE, BLUR, GLASS, PARTS };
+  enum Part { GAME, COMPOSE, NEON, UI_, SHOW, WAIT, PART, GRAB, DRAW, BLUR, GLASS, PARTS };
   bool on = false; double sum[PARTS] = {}, worst[PARTS] = {}; int times[PARTS] = {}; std::vector<float> frames;
   static double now() { static LARGE_INTEGER f; LARGE_INTEGER t; if (!f.QuadPart) QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t); return (double)t.QuadPart * 1000 / f.QuadPart; }
   void add(Part p, double ms) { if (!on) return; sum[p] += ms; worst[p] = std::max(worst[p], ms); times[p]++; }
@@ -36,7 +36,7 @@ struct Perf {
     on = false; double span = now() - t0, c = cpu(GetCurrentProcess()) - c0; collect(); SYSTEM_INFO si; GetSystemInfo(&si); std::vector<float> f = frames; std::sort(f.begin(), f.end()); size_t n = f.size(); if (!n) return ""; int slow = 0, freeze = 0; for (float v : f) { slow += v > 20.5f; freeze += v > 50; }
     double low = 0; size_t k = std::max<size_t>(1, n / 100); for (size_t i = n - k; i < n; i++) low += f[i]; char b[900]; int o = snprintf(b, sizeof b, "%-26s %6.1f im/s | 1%% les pires %5.1f im/s | pire image %5.1f ms | au-dela de 20 ms : %d sur %d | blocages (50 ms) %d | processeur %5.1f %% d'un coeur (%4.1f %% du total) | carte graphique : jeu %.1f %%, affichage de Windows %.1f %%, PC entier %.1f %%\r\n   ",
       name, n * 1000 / span, 1000 / (low / k), f[n - 1], slow, (int)n, freeze, c * 100 / span, c * 100 / span / si.dwNumberOfProcessors, load(GetCurrentProcessId()), load(pidOf(L"Dwm")), load(0));
-    static const char* const N[PARTS] = {"jeu", "image", "neon", "boutons", "envoi", "attente", "cases", "photo", "compare", "flou", "verre"}; for (int i = 0; i < PARTS; i++) if (times[i]) o += snprintf(b + o, sizeof b - o, " %s %.2f/%.1f ms x%.0f/s", N[i], sum[i] / times[i], worst[i], times[i] * 1000 / span); return std::string(b) + "\r\n";
+    static const char* const N[PARTS] = {"jeu", "image", "neon", "boutons", "envoi", "attente", "cases", "photo", "dessin", "flou", "verre"}; for (int i = 0; i < PARTS; i++) if (times[i]) o += snprintf(b + o, sizeof b - o, " %s %.2f/%.1f ms x%.0f/s", N[i], sum[i] / times[i], worst[i], times[i] * 1000 / span); return std::string(b) + "\r\n";
   }
   static std::string machine(HWND h, float scale) {
     wchar_t c[128] = {}; DWORD n = sizeof c; RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString", RRF_RT_REG_SZ, 0, c, &n); std::wstring s = L"Processeur : " + std::wstring(c) + L"\r\n";

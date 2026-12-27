@@ -3,12 +3,13 @@
 #include "glass.h"
 #include "ui.h"
 
-struct Settings { float bright = .5f, volume = .8f; int theme = 0, audio = 0; bool shy = true; float blur = .5f; bool smart = true; int neon = 1; bool quick = false, moves = true; }; // quick : mode performance, moves : animations de la fenetre ; theme : 0 automatique, 1 clair, 2 sombre ; audio : 0 normal, 1 3D, 2 3D acoustique
+struct Settings { float bright = .5f, volume = .8f; int theme = 0, audio = 0; bool shy = true; float blur = .5f; bool smart = true; int neon = 1; bool quick = false, moves = true; int fps = 0; }; // fps : limite d'images par seconde, 0 = celle de l'ecran ; quick : mode performance, moves : animations de la fenetre ; theme : 0 automatique, 1 clair, 2 sombre ; audio : 0 normal, 1 3D, 2 3D acoustique
 
 struct Interface {
-  enum Hit { NONE, GEAR, FULL, MINI, CLOSE, BRIGHT, THEME, BLUR, SMART, NEON0, NEON1, NEON2, VOLUME, AUDIO, QUICK, MOVES, SHY, SWAP, KEY0, KEY7 = KEY0 + 7, NO, YES, NEVER, UPDATE, INSIDE, COUNT };
-  static constexpr float PW = 336, PH = 618, EDGE = 14, TOP = 12, BAR = 40;
-  Settings set; float s = 1, day = 0, blur = .5f; Spring pill; bool full = false; std::wstring caps[2][4]; int listen = -1, hot = NONE, drag = NONE, choice = NO; bool spatial = true;
+  enum Hit { NONE, GEAR, FULL, MINI, CLOSE, BRIGHT, THEME, BLUR, SMART, NEON0, NEON1, NEON2, VOLUME, AUDIO, FPS, QUICK, MOVES, SHY, SWAP, KEY0, KEY7 = KEY0 + 7, NO, YES, NEVER, UPDATE, INSIDE, COUNT };
+  static constexpr float PW = 336, PH = 630, EDGE = 14, TOP = 12, BAR = 40;
+  Settings set; float s = 1, day = 0, blur = .5f; Spring pill; bool full = false; std::wstring caps[2][4]; int listen = -1, hot = NONE, drag = NONE, choice = NO; bool spatial = true; int hz = 60; /* images par seconde de l'ecran */ static constexpr int SLOW = 60; /* la vitesse de la borne */ int limit() const { return set.fps > 0 && set.fps < hz ? std::max(SLOW, set.fps) : hz; }
+  void limitTo(float v) { int top = std::max(hz, SLOW + 1), n = (int)std::lround(SLOW + (top - SLOW) * v); for (int k : {60, 75, 90, 120, 144}) if (k < top && std::abs(n - k) * 40 < top - SLOW) n = k; set.fps = n >= top ? 0 : n; }
   Spring open, ask; std::wstring question, detail, news, action; int kind = 0; /* sorte de question, voir Menu::question ; news et action : ligne des mises a jour */ int gk = 2, gx = 0, gy = 0; /* agrandissement et place de l'image du jeu */ float glow[COUNT] = {}; Spring knob, fast, flow; double t = 0;
   bool opened() const { return open.to > 0; } bool asking() const { return ask.to > 0; }
   void show(bool on) { open.to = on; if (!on) listen = -1; }
@@ -28,7 +29,7 @@ struct Interface {
   uint64_t key() const {
     uint64_t v = 1469598103934665603ull; auto add = [&](uint64_t x) { v = (v ^ x) * 1099511628211ull; }; auto real = [&](float f) { add((uint64_t)(int64_t)std::lround(f * 2048)); };
     real(open.v); real(ask.v); for (int i = GEAR; i <= CLOSE; i++) real(glow[i]); add(full); add(ask.to > 0); if (open.v == 0) return v;
-    for (float f : glow) real(f); for (float f : {pill.v, knob.v, fast.v, flow.v, set.bright, set.volume, blur, listen >= 0 ? std::sin((float)t * 6) : 0.f}) real(f); for (int i : {set.theme, set.audio, (int)set.smart, listen}) add(i); for (auto& p : caps) for (auto& w : p) for (wchar_t c : w) add(c); for (wchar_t c : news + action) add(c); return v;
+    for (float f : glow) real(f); for (float f : {pill.v, knob.v, fast.v, flow.v, set.bright, set.volume, blur, listen >= 0 ? std::sin((float)t * 6) : 0.f}) real(f); for (int i : {limit(), hz, set.theme, set.audio, (int)set.smart, listen}) add(i); for (auto& p : caps) for (auto& w : p) for (wchar_t c : w) add(c); for (wchar_t c : news + action) add(c); return v;
   }
   uint32_t ink() const { return day > .5f ? 0x1C1B20 : 0xFFFFFF; }
 
@@ -90,10 +91,12 @@ private:
       }
     }
     float mx = x + PW * s / 2, my = y + 385 * s; c.round(mx - 17 * s, my - 17 * s, 34 * s, 34 * s, 17 * s, I, (.08f + .12f * glow[SWAP]) * a); Icon::draw(c, Icon::SWAP, mx, my, s * .9f, I, .85f * a); add(mx - 17 * s, my - 17 * s, 34 * s, 34 * s, SWAP);
-    auto toggle = [&](const wchar_t* name, float ty, float v, int id, float k) { v = clamp01(v); float b = a * k, sx = x + R - 44 * s, sy = y + (ty - 18) * s; c.text(medium(), 13.5f * s, name, x + L, y + ty * s, I, b * .95f); c.round(sx, sy, 44 * s, 26 * s, 13 * s, I, .16f * (1 - v) * b); c.round(sx, sy, 44 * s, 26 * s, 13 * s, 0x0A84FF, v * b); c.round(sx + (2 + 18 * v) * s, sy + 2 * s, 22 * s, 22 * s, 11 * s, 0xFFFFFF, b); if (k > .9f) add(x + L, sy - 6 * s, R - L, 38 * s, id); };
+    auto toggle = [&](const wchar_t* name, float ty, float v, int id, float k) { v = clamp01(v); float b = a * k, sx = x + R - 44 * s, sy = y + (ty - 18) * s; c.text(medium(), 13.5f * s, name, x + L, y + ty * s, I, b * .95f); c.round(sx, sy, 44 * s, 26 * s, 13 * s, I, .16f * (1 - v) * b); c.round(sx, sy, 44 * s, 26 * s, 13 * s, 0x0A84FF, v * b); c.round(sx + (2 + 18 * v) * s, sy + 2 * s, 22 * s, 22 * s, 11 * s, 0xFFFFFF, b); if (k > .9f) add(x + L, sy - 4 * s, R - L, 34 * s, id); };
     c.round(x + L, y + 436 * s, R - L, std::max(1.f, s), 0, I, .10f * a);
-    toggle(L"Mode performance", 467, fast.v, QUICK, 1); toggle(L"Animations de la fenêtre", 507, flow.v, MOVES, 1 - .65f * clamp01(fast.v)); toggle(L"Visible sur les captures d'écran", 547, knob.v, SHY, 1);
-    T(news, L, 591, 13.5f, .95f); float uw = 84 * s, ux = x + R - uw, uy = y + 571 * s; bool can = !action.empty(); c.round(ux, uy, uw, 30 * s, 15 * s, I, (.13f + .10f * (can ? glow[UPDATE] : 0)) * a); c.text(medium(), 12.5f * s, can ? action : L"…", ux + uw / 2, uy + 19.5f * s, I, .95f * a, 1); if (can) add(ux, uy, uw, 30 * s, UPDATE);
+    toggle(L"Mode performance", 463, fast.v, QUICK, 1); { T(L"Images par seconde", L, 498, 13.5f, .95f); const float w = 118 * s, H = 24 * s, sx = x + R - w, sy = y + 481 * s, f = H + (w - H) * (hz > SLOW ? clamp01((limit() - SLOW) / (float)(hz - SLOW)) : 1); T(std::to_wstring(limit()), R - w - 10 * s, 498, 13.5f, .62f, 2);
+      c.round(sx, sy, w, H, H / 2, I, (day > .5f ? .11f : .13f) * a); if (day > .5f) c.round(sx, sy + 1.5f * s, f, H, H / 2, 0x000020, .10f * a); c.round(sx, sy, f, H, H / 2, 0xFFFFFF, (.86f + .14f * glow[FPS]) * a); add(sx, sy, w, H, FPS); }
+    toggle(L"Animations de la fenêtre", 533, flow.v, MOVES, 1 - .65f * clamp01(fast.v)); toggle(L"Visible sur les captures d'écran", 568, knob.v, SHY, 1);
+    T(news, L, 606, 13.5f, .95f); float uw = 84 * s, ux = x + R - uw, uy = y + 586 * s; bool can = !action.empty(); c.round(ux, uy, uw, 30 * s, 15 * s, I, (.13f + .10f * (can ? glow[UPDATE] : 0)) * a); c.text(medium(), 12.5f * s, can ? action : L"…", ux + uw / 2, uy + 19.5f * s, I, .95f * a, 1); if (can) add(ux, uy, uw, 30 * s, UPDATE);
   }
   void card(Canvas& c, int x, int y, int w, int h, float radius, float q) {
     c.round((float)x, (float)y, (float)w, (float)h, radius, 0x000000, .62f * q, 0, Glass::SQUIRCLE); add((float)x, (float)y, (float)w, (float)h, INSIDE);

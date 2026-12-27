@@ -110,11 +110,11 @@ static void input(double dt){  // joueur 2 (tour a tour) utilise le meme joystic
 static void put(const wchar_t*k,int v){WritePrivateProfileStringW(L"Pac-Man",k,std::to_wstring(v).c_str(),ini.c_str());}
 static int get(const wchar_t*k,int def,int lo,int hi){return min(hi,max(lo,(int)GetPrivateProfileIntW(L"Pac-Man",k,def,ini.c_str())));}
 static const wchar_t*const KEYS[8]={L"j1_haut",L"j1_gauche",L"j1_bas",L"j1_droite",L"j2_haut",L"j2_gauche",L"j2_bas",L"j2_droite"};
-static void save(){Settings&o=V.ui.set;put(L"facile",N.easy!=0);put(L"vitesse",N.speed);put(L"mode",N.mode);put(L"couleur",N.color);put(L"couleur1",N.first);put(L"couleur_ligne",onlineColour);put(L"record_normale",N.high[0]);put(L"record_facile",N.high[1]);put(L"clarte",(int)lround(o.bright*100));put(L"volume",(int)lround(o.volume*100));put(L"theme",o.theme);put(L"audio",o.audio);put(L"verre_direct",o.shy);put(L"flou",(int)lround(o.blur*100));put(L"flou_auto",o.smart);put(L"neon",o.neon);put(L"performance",o.quick);put(L"animations",o.moves);for(int i=0;i<8;i++)put(KEYS[i],bound[i/4][i%4]);}
+static void save(){Settings&o=V.ui.set;put(L"facile",N.easy!=0);put(L"vitesse",N.speed);put(L"mode",N.mode);put(L"couleur",N.color);put(L"couleur1",N.first);put(L"couleur_ligne",onlineColour);put(L"record_normale",N.high[0]);put(L"record_facile",N.high[1]);put(L"clarte",(int)lround(o.bright*100));put(L"volume",(int)lround(o.volume*100));put(L"theme",o.theme);put(L"audio",o.audio);put(L"verre_direct",o.shy);put(L"flou",(int)lround(o.blur*100));put(L"flou_auto",o.smart);put(L"neon",o.neon);put(L"performance",o.quick);put(L"animations",o.moves);put(L"images",o.fps);for(int i=0;i<8;i++)put(KEYS[i],bound[i/4][i%4]);}
 static void setVolume(float v){V.ui.set.volume=v;level=v*v;N.mute=v<=0;}
 static void muteKey(){static float was=.8f;float v=V.ui.set.volume;if(v>0){was=v;setVolume(0);}else setVolume(was);save();play(Sounds::CHANGE);}
 static void swapKeys(){for(int i=0;i<4;i++)std::swap(bound[0][i],bound[1][i]);nameKeys();save();play(Sounds::CHANGE);}
-static void loadSettings(){Settings&o=V.ui.set;N.easy=get(L"facile",0,0,1);N.speed=get(L"vitesse",1,0,2);N.mode=get(L"mode",0,0,2);N.color=get(L"couleur",0,0,Menu::COLORS-1);N.first=get(L"couleur1",6,0,Menu::COLORS-1);if(N.first==N.color)N.first=(N.color+1)%Menu::COLORS;onlineColour=get(L"couleur_ligne",6,0,Menu::COLORS-1);N.high[0]=get(L"record_normale",0,0,999990);N.high[1]=get(L"record_facile",0,0,999990);o.bright=get(L"clarte",50,0,100)/100.f;setVolume(get(L"volume",80,0,100)/100.f);o.theme=get(L"theme",0,0,2);o.audio=get(L"audio",0,0,2);o.shy=get(L"verre_direct",1,0,1);o.blur=get(L"flou",50,0,100)/100.f;o.smart=get(L"flou_auto",1,0,1);o.neon=get(L"neon",1,0,2);o.quick=get(L"performance",0,0,1);o.moves=get(L"animations",1,0,1);
+static void loadSettings(){Settings&o=V.ui.set;N.easy=get(L"facile",0,0,1);N.speed=get(L"vitesse",1,0,2);N.mode=get(L"mode",0,0,2);N.color=get(L"couleur",0,0,Menu::COLORS-1);N.first=get(L"couleur1",6,0,Menu::COLORS-1);if(N.first==N.color)N.first=(N.color+1)%Menu::COLORS;onlineColour=get(L"couleur_ligne",6,0,Menu::COLORS-1);N.high[0]=get(L"record_normale",0,0,999990);N.high[1]=get(L"record_facile",0,0,999990);o.bright=get(L"clarte",50,0,100)/100.f;setVolume(get(L"volume",80,0,100)/100.f);o.theme=get(L"theme",0,0,2);o.audio=get(L"audio",0,0,2);o.shy=get(L"verre_direct",1,0,1);o.blur=get(L"flou",50,0,100)/100.f;o.smart=get(L"flou_auto",1,0,1);o.neon=get(L"neon",1,0,2);o.quick=get(L"performance",0,0,1);o.moves=get(L"animations",1,0,1);o.fps=get(L"images",0,0,1000);
   // Par defaut, les lettres placees comme ZQSD, quel que soit le clavier.
   const int d[8]={(int)MapVirtualKeyW(0x11,MAPVK_VSC_TO_VK),(int)MapVirtualKeyW(0x1E,MAPVK_VSC_TO_VK),(int)MapVirtualKeyW(0x1F,MAPVK_VSC_TO_VK),(int)MapVirtualKeyW(0x20,MAPVK_VSC_TO_VK),VK_UP,VK_LEFT,VK_DOWN,VK_RIGHT};
   bool swap=get(L"joueur1_fleches",0,0,1);for(int i=0;i<8;i++)bound[i/4][i%4]=get(KEYS[i],d[swap?i^4:i],1,254);nameKeys();}
@@ -151,8 +151,8 @@ static void step(){static LARGE_INTEGER f,l;LARGE_INTEGER t;if(!f.QuadPart){Quer
   frame_=dt;{static bool was=false;bool now=halted();if(was&&!now)prime();was=now;}clock_+=dt;if(inMenu){N.t+=dt;int l=N.letters();updates();if(!holding())N.born+=dt;if(N.letters()!=l&&N.opening())play(Sounds::MOVE,.6f);}if(L.state!=Online::OFF)online(dt);
   else if(!inMenu&&!halted()&&together){static double fr=0;fr=min(4.,fr+dt*1e6/16500*G.rate());while(fr>=1){fr--;{uint32_t a=keys.now()&15,z=keys2.now()&15;G.duoFrame(a,z);}keys.used();keys2.used();if(G.over()){N.ends[0]=G.score(0);N.ends[1]=G.score(1);toMenu(false);N.screen=Menu::END;break;}}G.duo.draw();}
   else if(!inMenu&&!halted()){input(dt);static double us=0;us+=dt*1e6*G.rate();G.apply();uint32_t n=(uint32_t)us;us-=n;if(n)namco_exec(M,n);keepHigh();if(CHECK&&G.over()){int now=N.high[N.easy!=0];toMenu(false);if(now>before_){N.screen=Menu::RECORD;N.reached=now;N.shown=N.t;}}}
-  // Sur un ecran a 120 Hz ou plus, le jeu avance a chaque rafraichissement mais l'image, elle, ne change que 60 fois par seconde.
-  static double drawn=0;drawn+=dt;if(drawn<.0118&&!V.busy())return;frame_=drawn;drawn=0;draw();}
+  // Limite d'images par seconde : le jeu avance a chaque rafraichissement, le dessin attend son tour. Le retard se reporte, pour tomber juste en moyenne.
+  static double since=0,due=0;since+=dt;if(int n=V.ui.limit();n<V.ui.hz){due+=dt;if(due<1./n-.0015)return;due=min(due-1./n,1./n);}frame_=since;since=0;Perf::Span q(P_,Perf::DRAW);draw();}
 static void fullscreen(){V.fullscreen();}
 static uint32_t key(WPARAM w){switch(w){case VK_UP:return NAMCO_INPUT_P1_UP;case VK_DOWN:return NAMCO_INPUT_P1_DOWN;case VK_LEFT:return NAMCO_INPUT_P1_LEFT;case VK_RIGHT:return NAMCO_INPUT_P1_RIGHT;}return 0;}
 static uint32_t key2(WPARAM w){switch(w){case 'Z':case 'W':return NAMCO_INPUT_P1_UP;case 'S':return NAMCO_INPUT_P1_DOWN;case 'Q':case 'A':return NAMCO_INPUT_P1_LEFT;case 'D':return NAMCO_INPUT_P1_RIGHT;}return 0;}
@@ -198,11 +198,12 @@ static void answer(bool yes,bool never=false){Interface&u=V.ui;if(u.kind==Menu::
   if(u.kind==Menu::OFFER){if(yes){play(Sounds::OK);U.load();u.confirm(L"TÉLÉCHARGEMENT",L"0%",Menu::WAIT_);}else{if(never){ignored=wide(U.version);WritePrivateProfileStringW(L"Pac-Man",L"maj_ignoree",ignored.c_str(),ini.c_str());}play(Sounds::BACK);}return;}
   if(!yes){play(Sounds::BACK);return;}if(inMenu){DestroyWindow(W);return;}play(Sounds::BACK);if(L.state!=Online::OFF)leaveOnline();else toMenu(true);}
 static void learn(int v){int&l=V.ui.listen;if(v==VK_ESCAPE){l=-1;play(Sounds::BACK);return;}int&me=bound[l/4][l%4];for(auto&p:bound)for(int&k:p)if(&k!=&me&&k==v)k=me;me=v;l=-1;nameKeys();save();play(Sounds::OK);} // une touche deja prise est echangee
-static void slideTo(int id,int x){Interface&u=V.ui;float v=u.slide(id,x);if(id==Interface::BRIGHT)u.set.bright=v;else if(id==Interface::BLUR){u.set.blur=v;u.set.smart=false;}else setVolume(v);}
+static void screenRate(){MONITORINFOEXW m{};m.cbSize=sizeof m;DEVMODEW d{};d.dmSize=sizeof d;if(GetMonitorInfoW(MonitorFromWindow(W,MONITOR_DEFAULTTONEAREST),&m)&&EnumDisplaySettingsW(m.szDevice,ENUM_CURRENT_SETTINGS,&d)&&d.dmDisplayFrequency>1)V.ui.hz=max((int)Interface::SLOW,(int)d.dmDisplayFrequency);}
+static void slideTo(int id,int x){Interface&u=V.ui;float v=u.slide(id,x);if(id==Interface::BRIGHT)u.set.bright=v;else if(id==Interface::BLUR){u.set.blur=v;u.set.smart=false;}else if(id==Interface::FPS)u.limitTo(v);else setVolume(v);}
 static void panelClick(int id,int x){Interface&u=V.ui;Settings&o=u.set;
   if(id>=Interface::KEY0&&id<=Interface::KEY7){int k=id-Interface::KEY0;u.listen=u.listen==k?-1:k;play(Sounds::MOVE);return;}u.listen=-1;
   switch(id){case Interface::GEAR:settings(!u.opened());break;case Interface::FULL:play(Sounds::CHANGE);V.fullscreen();break;case Interface::MINI:SendMessageW(W,WM_SYSCOMMAND,SC_MINIMIZE,0);break;case Interface::CLOSE:settings(false);askQuit();break;
-  case Interface::BRIGHT:case Interface::BLUR:case Interface::VOLUME:u.drag=id;SetCapture(W);slideTo(id,x);break;
+  case Interface::FPS:screenRate();case Interface::BRIGHT:case Interface::BLUR:case Interface::VOLUME:u.drag=id;SetCapture(W);slideTo(id,x);break;
   case Interface::SMART:o.smart=!o.smart;if(!o.smart)o.blur=u.blur;save();play(Sounds::CHANGE);break;case Interface::NEON0:case Interface::NEON1:case Interface::NEON2:o.neon=id-Interface::NEON0;save();play(Sounds::CHANGE);break;
   case Interface::THEME:o.theme=(o.theme+1)%3;save();play(Sounds::CHANGE);break;case Interface::AUDIO:o.audio=(o.audio+1)%3;save();play(Sounds::CHANGE);break;
   case Interface::QUICK:o.quick=!o.quick;V.again();save();play(Sounds::CHANGE);break;case Interface::MOVES:if(!o.quick){o.moves=!o.moves;save();play(Sounds::CHANGE);}break;
@@ -246,7 +247,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   case WM_KEYUP:keys.up(way(0,w));keys2.up(way(1,w));return 0;
   case WM_KILLFOCUS:keys.clear();keys2.clear();return 0;
   case WM_ENTERSIZEMOVE:SetTimer(h,1,15,0);return 0;
-  case WM_EXITSIZEMOVE:KillTimer(h,1);return 0;
+  case WM_EXITSIZEMOVE:KillTimer(h,1);screenRate();return 0;case WM_DISPLAYCHANGE:screenRate();break;
   case WM_TIMER:step();return 0;
   case WM_ERASEBKGND:return 1;
   case WM_PAINT:{PAINTSTRUCT p;BeginPaint(h,&p);EndPaint(h,&p);if(V.ready())draw();return 0;}
@@ -276,7 +277,7 @@ int WINAPI wWinMain(HINSTANCE hi,HINSTANCE,PWSTR args,int){
   SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_ABOVE_NORMAL);
   WSADATA wsa;WSAStartup(MAKEWORD(2,2),&wsa);
   if(!G.boot(M))return stop("La borne n'a pas démarré avec ce fichier pacman.zip.");
-  ini=dir+L"ReBorneArcade.ini";CopyFileW((dir+L"PacMan.ini").c_str(),ini.c_str(),TRUE);if(wcsstr(args,L"--mesure")){measuring=true;report=dir+L"mesure.txt";wchar_t t[MAX_PATH];GetTempPathW(MAX_PATH,t);std::wstring q=std::wstring(t)+L"ReBorneMesure.ini";CopyFileW(ini.c_str(),q.c_str(),FALSE);ini=q;if(wcsstr(args,L"rapide"))put(L"performance",1);if(wcsstr(args,L"verif"))V.check=true;if(wcsstr(args,L"clair"))put(L"theme",1);if(wcsstr(args,L"fort"))put(L"neon",2);}/* reglages d avant le changement de nom */loadSettings();autoLight=windowsLight();FX.accent=windowsAccent();
+  ini=dir+L"ReBorneArcade.ini";CopyFileW((dir+L"PacMan.ini").c_str(),ini.c_str(),TRUE);if(wcsstr(args,L"--mesure")){measuring=true;report=dir+L"mesure.txt";wchar_t t[MAX_PATH];GetTempPathW(MAX_PATH,t);std::wstring q=std::wstring(t)+L"ReBorneMesure.ini";CopyFileW(ini.c_str(),q.c_str(),FALSE);ini=q;if(wcsstr(args,L"rapide"))put(L"performance",1);if(wcsstr(args,L"verif"))V.check=true;if(wcsstr(args,L"clair"))put(L"theme",1);if(const wchar_t*l=wcsstr(args,L"limite="))put(L"images",_wtoi(l+7));if(wcsstr(args,L"fort"))put(L"neon",2);}/* reglages d avant le changement de nom */loadSettings();autoLight=windowsLight();FX.accent=windowsAccent();
   wchar_t un[257];DWORD ul=257;if(GetUserNameW(un,&ul)){wchar_t fo[1024];int n=FoldStringW(MAP_COMPOSITE,un,-1,fo,1024);if(n>0){CharUpperW(fo);windowsName=fo;}}
   {wchar_t ps[64]={};GetPrivateProfileStringW(L"Pac-Man",L"pseudo",L"",ps,64,ini.c_str());playName(ps[0]?ps:windowsName);}
   auto plain=[](const std::wstring&v){std::string o;for(wchar_t c:v)if(c<128)o+=(char)c;return Online::clean(o,26);};wchar_t cn[256];DWORD cl=256;if(GetComputerNameW(cn,&cl))L.machine=plain(cn).substr(0,15);
@@ -287,7 +288,7 @@ int WINAPI wWinMain(HINSTANCE hi,HINSTANCE,PWSTR args,int){
   if(!measuring)U.check();
 #endif
   SetProcessDPIAware();WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=hi;wc.lpszClassName=L"PacManBorne";wc.hCursor=LoadCursor(0,IDC_ARROW);wc.hIcon=LoadIconW(hi,MAKEINTRESOURCEW(1));RegisterClassW(&wc);
-  W=V.create(hi,L"PacManBorne",L"ReBorneArcade");
+  W=V.create(hi,L"PacManBorne",L"ReBorneArcade");screenRate();
   audioInit();S.make(r[8].data());Bruits(G).fill(S,r[8].data());for(int i=0;i<Sounds::COUNT;i++){Bytes b;std::vector<int16_t>v;if(readFile(dir+L"sons\\"+Sounds::file(i)+L".wav",b)&&Sounds::wav(b,v)){S.pcm[i]=v;if(i==Sounds::MOVE)S.other.clear();}}
   {WAVEFORMATEX f{WAVE_FORMAT_PCM,2,44100,176400,4,16,0};if(waveOutOpen(&so,WAVE_MAPPER,&f,0,0,0))so=0;}draw();ShowWindow(W,SW_SHOW);
   MSG m;while(!quit){while(PeekMessageW(&m,0,0,0,PM_REMOVE)){if(m.message==WM_QUIT)quit=true;TranslateMessage(&m);DispatchMessageW(&m);}if(quit)break;{Perf::Span q(P_,Perf::GAME);step();}if(quit)break;if(measuring){measure();if(quit)break;}Perf::Span q(P_,Perf::WAIT);if(IsIconic(W)||FAILED(DwmFlush()))Sleep(8);}
