@@ -205,7 +205,7 @@ struct Online {
   void names(std::vector<uint8_t>& b, bool all = true) const { for (auto* t : {&user, &machine}) { std::string c = t == &machine && !all ? "" : clean(*t, 26); // le nom du PC reste sur le reseau local
       b.push_back((uint8_t)c.size()); b.insert(b.end(), c.begin(), c.end()); } }
   static bool readNames(const uint8_t* p, int n, std::string& u, std::string& m) {
-    std::string* o[2] = {&u, &m}; int at = 0; for (int i = 0; i < 2; i++) { if (at >= n || p[at] > 26 || at + 1 + p[at] > n) return false; *o[i] = clean(std::string((const char*)p + at + 1, p[at]), i ? 15 : 26); at += 1 + p[at]; } if (u.empty()) u = "JOUEUR"; if (m.empty()) m = "PC"; return true;
+    std::string* o[2] = {&u, &m}; int at = 0; for (int i = 0; i < 2; i++) { if (at >= n || p[at] > 26 || at + 1 + p[at] > n) return false; *o[i] = clean(std::string((const char*)p + at + 1, p[at]), i ? 15 : 26); at += 1 + p[at]; } if (u.empty()) u = "PLAYER"; if (m.empty()) m = "PC"; return true;
   }
   std::vector<uint8_t> announce() const { std::vector<uint8_t> b; header(b, ANNOUNCE); Session::w32(b, mine.secret); b.push_back((uint8_t)mine.lan.port); b.push_back((uint8_t)(mine.lan.port >> 8)); b.push_back(easy); b.push_back((uint8_t)speed); names(b); return b; }
   void sendFrom(SOCKET k, uint32_t ip, int port, const std::vector<uint8_t>& b) { sockaddr_in t{}; t.sin_family = AF_INET; t.sin_addr.s_addr = ip; t.sin_port = htons((uint16_t)port); sendto(k, (const char*)b.data(), (int)b.size(), 0, (sockaddr*)&t, sizeof t); }

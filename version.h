@@ -1,4 +1,4 @@
 // Version du programme. A changer ici seulement ; l'etiquette sur GitHub doit etre la meme, avec un v devant.
 #pragma once
-#define VERSION "1.1.0"
-#define VERSION_NUMBERS 1,1,0,0
+#define VERSION "1.2.0"
+#define VERSION_NUMBERS 1,2,0,0

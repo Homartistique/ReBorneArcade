@@ -93,7 +93,7 @@ struct Canvas {
 
 // Icones fines, dans l'esprit de celles du Mac. s : taille d'un pixel logique.
 namespace Icon {
-  enum Id { GEAR, EXPAND, SHRINK, MINUS, CROSS, SUN, MOON, AUTO, NOTE, SPEAKER, SPACE, ECHO, SWAP, DROP, WAND };
+  enum Id { GEAR, EXPAND, SHRINK, MINUS, CROSS, SUN, MOON, AUTO, NOTE, SPEAKER, SPACE, ECHO, SWAP, PREV, NEXT, DROP, WAND };
   inline void draw(Canvas& c, Id id, float x, float y, float s, uint32_t rgb, float a) {
     const float t = 1.55f * s; auto L = [&](float ax, float ay, float bx, float by, float k = 1) { c.line(x + ax * s, y + ay * s, x + bx * s, y + by * s, t, rgb, a * k); };
     auto ring = [&](float ox, float oy, float r, float from = -4, float to = 4, float k = 1) { c.shape(x + ox * s, y + oy * s, (r + 2) * s, rgb, a * k, [&](float u, float v) { float d = std::fabs(std::sqrt(u * u + v * v) - r * s) - t / 2; if (from > -4) { float g = std::atan2(v, u); if (g < from || g > to) { float e = g < from ? from : to; d = std::hypot(u - r * s * std::cos(e), v - r * s * std::sin(e)) - t / 2; float e2 = g < from ? to : from; d = std::min(d, (float)std::hypot(u - r * s * std::cos(e2), v - r * s * std::sin(e2)) - t / 2); } } return d; }); };
@@ -116,6 +116,8 @@ namespace Icon {
       case ECHO: disc(-5, 0, 2.5f); ring(-5, 0, 5.4f, -.95f, .95f); ring(-5, 0, 8.8f, -.8f, .8f, .72f); ring(-5, 0, 12.2f, -.68f, .68f, .42f); break;
       case DROP: L(0, -8, -4.2f, -1.2f); L(0, -8, 4.2f, -1.2f); c.shape(x, y + 1.8f * s, 7 * s, rgb, a, [&](float u, float v) { float d = std::fabs(std::sqrt(u * u + v * v) - 5 * s) - t / 2; return std::max(d, -v - 3 * s); }); break;
       case WAND: L(-6.5f, 6.5f, 1.5f, -1.5f); L(4.5f, -7.5f, 4.5f, -4); L(8, -4.5f, 4.8f, -4.5f, .9f); L(-2.5f, -7, -2.5f, -4.5f, .7f); L(-3.8f, -5.7f, -1.2f, -5.7f, .7f); L(6.5f, 1, 6.5f, 3.6f, .7f); L(5.2f, 2.3f, 7.8f, 2.3f, .7f); break;
+      case PREV: L(1.8f, -3.8f, -2, 0); L(-2, 0, 1.8f, 3.8f); break;
+      case NEXT: L(-1.8f, -3.8f, 2, 0); L(2, 0, -1.8f, 3.8f); break;
       case SWAP: L(-6, -3, 6, -3); L(6, -3, 3, -6); L(6, 3, -6, 3); L(-6, 3, -3, 6); break;
     }
   }

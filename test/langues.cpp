@@ -1,0 +1,60 @@
+// Controle des traductions : chaque ecran du menu dans chaque langue, lettres absentes, lignes trop longues, reglages qui debordent.
+// Compile pour Windows (MinGW) : langues.exe pacman.zip sortie  ->  sortie-fr.ppm, sortie-en.ppm...
+#define _CRT_RAND_S
+#include <cstdio>
+#include <cstdlib>
+extern "C"{
+#include "../chips/chips_common.h"
+#include "../chips/z80.h"
+#include "../chips/clk.h"
+#include "../chips/mem.h"
+#define NAMCO_PACMAN
+#include "../chips/namco.h"
+}
+#define CHECK_TEXT
+#include "../roms.h"
+#include "../menu.h"
+#include "../panel.h"
+#undef min
+#undef max
+static Bytes r[10];static Game G;static Online L(&G);static int bad=0;
+static std::string u8(const std::wstring&w){std::string o;for(wchar_t c:w){if(c<128)o+=(char)c;else if(c<0x800){o+=(char)(0xC0|c>>6);o+=(char)(0x80|(c&63));}else{o+=(char)(0xE0|c>>12);o+=(char)(0x80|(c>>6&63));o+=(char)(0x80|(c&63));}}return o;}
+static void fault(const char*what,const std::wstring&w){printf("  %s [%s] %s\n",what,u8(Lang::name(Lang::now())).c_str(),u8(w).c_str());bad++;}
+int main(int c,char**v){FILE*f=fopen(v[1],"rb");Bytes z(200000);z.resize(fread(z.data(),1,z.size(),f));fclose(f);std::string e=load_zip(z,r,false);if(!e.empty())return puts(e.c_str()),1;
+ namco_t*M=(namco_t*)_aligned_malloc(sizeof(namco_t),64);namco_desc_t d{};d.audio.callback.func=[](const float*,int,void*){};d.audio.num_samples=256;
+ auto R=[&](int i){chips_range_t q;q.ptr=r[i].data();q.size=r[i].size();return q;};auto&k=d.roms.common;k.cpu_0000_0FFF=R(0);k.cpu_1000_1FFF=R(1);k.cpu_2000_2FFF=R(2);k.cpu_3000_3FFF=R(3);d.roms.pacman.gfx_0000_0FFF=R(4);d.roms.pacman.gfx_1000_1FFF=R(5);k.prom_0000_001F=R(6);d.roms.pacman.prom_0020_011F=R(7);k.sound_0000_00FF=R(8);k.sound_0100_01FF=R(9);
+ namco_init(M,&d);static uint32_t img[224*288];int n;auto W=Lang::words(n);printf("%d textes\n",n);
+ int settings=n;for(int i=0;i<n;i++){for(int l=0;l<Lang::COUNT;l++)if(!W[i][l]||!*W[i][l]){printf("  vide : ligne %d langue %d\n",i,l);bad++;}for(int j=0;j<i;j++)if(!wcscmp(W[i][0],W[j][0])){printf("  en double : %s\n",u8(W[i][0]).c_str());bad++;}if(!wcscmp(W[i][0],L"Réglages"))settings=i;}
+ for(int l=0;l<Lang::COUNT;l++){Lang::now()=l;Menu N;N.img=img;N.m=M;N.name=L"ALEXANDRA-MAX";N.t=N.born=100;
+  // une lettre inconnue ne dessine rien
+  for(int i=0;i<settings;i++)for(const wchar_t*p=W[i][l];*p;p++)if(*p!=L' '){std::fill(img,img+224*288,0u);N.glyph(*p,100,100,0xFFFFFF);bool any=false;for(uint32_t q:img)any|=q!=0;if(!any)fault("lettre absente",W[i][l]);}
+  for(int i=settings;i<n;i++)for(const wchar_t*p=W[i][l];*p;p++)if(*p>32&&!stbtt_FindGlyphIndex(&medium().f,*p))fault("lettre absente des reglages",W[i][l]);
+  for(auto q:{L"ESPACE",L"ÉCHAP"})if(wcslen(tr(q))>8)fault("touche trop longue",tr(q));if(wcslen(tr(L"DIFFICULTÉ:"))>22)fault("titre",tr(L"DIFFICULTÉ:"));
+  const int S=30;std::vector<uint32_t>o((size_t)224*10*288*3);
+  for(int i=0;i<S;i++){N.t=100;N.naming=false;N.screen=Menu::MAIN;N.easy=i&1;N.mode=i%3;N.speed=i%3;N.mute=i==1;N.typed.clear();N.spilled.clear();L.state=Online::OFF;L.note.clear();L.ready=L.friendReady=L.local=false;L.me=0;L.code.clear();L.found.clear();L.friendUser="MAXIMILIEN-JEAN";L.friendMachine="PC-DU-SALON-123";L.strictNat=false;
+   const std::string code="ABCDE-FGHJK-MNPQR-STVWX-YZ012-34567-89AB";
+   const char*notes[]={"RÉPONSE D'UNE AUTRE PARTIE","ADRESSE IP INCORRECTE","PARTIES DÉSYNCHRONISÉES"};
+   if(i==3)N.rename(),N.draft=L"ABCDEFGHIJKLMNOP";if(i==4)N.name=L"MAXIMILIEN-JEAN-DU-SALON";if(i==5)N.name=L"ALEXANDRA-MAX";
+   if(i==6)N.screen=Menu::CHOICE;if(i>=7&&i<=13){N.screen=Menu::LINK;L.state=Online::WAIT_CODE;}if(i==7){L.code=code.substr(0,39);L.strictNat=true;}if(i==8){L.code=code.substr(0,39);L.me=1;L.state=Online::LINKING;}if(i==9)L.me=1;
+   if(i==10){L.me=1;Online::Found g{};g.id=1;g.user="MAXIMILIEN-JEAN-DU-SALON";g.machine="PC-DU-SALON-123";g.easy=true;L.found.push_back(g);g.id=2;g.easy=false;g.user="LEO";L.found.push_back(g);L.note=notes[1];}
+   if(i==11){L.me=1;L.local=true;L.state=Online::LINKING;}if(i==12){L.state=Online::LOST;L.lost=notes[2];}if(i==13){L.code=code.substr(0,39);L.note=notes[0];}
+   if(i>=14&&i<=17){N.screen=Menu::COLOR;if(i>14)L.state=Online::PICK;L.ready=i==16;L.friendReady=i==15;}
+   if(i>=18&&i<=20){N.screen=Menu::END;L.state=i==18?Online::OFF:Online::DONE;L.friendReady=i==19;L.ready=i==20;N.ends[0]=123450;N.ends[1]=i==18?123450:999990;}
+   if(i==21){N.screen=Menu::RECORD;N.reached=48210;N.shown=90;}
+   N.draw(img,M,L);
+   if(i>=22&&i<28){const wchar_t*q[6][2]={{L"QUITTER LE JEU ?",L""},{L"QUITTER LA PARTIE ?",L"ELLE SERA PERDUE"},{L"QUITTER LA PARTIE ?",L"TON AMI SERA PRÉVENU"},{L"NOUVELLE MISE À JOUR",L", METTRE À JOUR ?"},{L"MISE À JOUR RATÉE",L"RÉESSAIE PLUS TARD"},{L"MISE À JOUR FAITE",L"RELANCE LE JEU"}};auto a=std::wstring(tr(q[i-22][0])),b=std::wstring(*q[i-22][1]?tr(q[i-22][1]):L"");if(i==25)b=L"V1.12.3"+b;for(auto&t:{a,b})if(t.size()>(i==25?24:23))fault("question trop longue",t);N.question(img,M,a,b,i==25?Menu::OFFER:i>25?Menu::NOTE_:Menu::ASK_,i==25?2:0,1);}
+   if(i>=28){std::fill(img,img+224*288,0u);int y=4;for(int q=0;q<n&&y<280;q++){std::wstring w=W[q][l];for(auto m:{"RÉSEAU INDISPONIBLE","ATTENDS UN INSTANT","CODE D'ANCIENNE VERSION","CE N'EST PAS UN CODE","CE CODE EST UNE RÉPONSE","C'EST TON PROPRE CODE","C'EST UNE INVITATION","INTERNET INTROUVABLE","PAS DE RÉPONSE DE CE PC","CONNEXION PERDUE","PERSONNE À CETTE IP","TON AMI A QUITTÉ","ATTENTE DE TON AMI","RÉPONSE D'UNE AUTRE PARTIE","PARTIES DÉSYNCHRONISÉES"})if(i==28&&Menu::wide(m)==W[q][0])N.centre(w,y+=14,Menu::ORANGE);}
+     if(i==29)for(int q=0;q<Menu::COLORS;q++)N.centre(std::wstring(tr(L"TU ES LE "))+Menu::colorName(q),y+=14,Menu::rgb(q));}
+   for(auto&t:N.spilled)fault("ligne trop longue",t);
+   for(int y=0;y<288;y++)for(int x=0;x<224;x++){uint32_t p=img[y*224+x];int a=p&0xFFFFFF?255-(p>>24):0;auto q=[&](int s,int b){return ((p>>s&255)*a+b*(255-a))/255;};o[(size_t)(y+i/10*288)*2240+i%10*224+x]=q(16,20)<<16|q(8,20)<<8|q(0,28);}}
+  static const char*const code[]={"fr","en","de","pt","es","it"};std::string out=std::string(v[2])+"-"+code[l]+".ppm";f=fopen(out.c_str(),"wb");fprintf(f,"P6 2240 864 255\n");for(uint32_t p:o){fputc(p>>16&255,f);fputc(p>>8&255,f);fputc(p&255,f);}fclose(f);
+  // Largeurs de l'onglet de reglages, en pixels logiques : place libre a gauche de chaque bouton
+  auto w=[&](const wchar_t*t,float size=13.5f){return medium().width(tr(t),size);};auto fit=[&](const wchar_t*t,float room,float size=13.5f){if(w(t,size)>room){printf("  %.0f > %.0f ",w(t,size),room);fault("reglage trop large",tr(t));}};
+  for(auto t:{L"Mode performance",L"Animations de la fenêtre",L"Visible sur les captures d'écran"})fit(t,242);fit(L"Langue",136);fit(L"Images par seconde",138);fit(L"Automatique",100,12.5f);for(auto t:{L"Fond automatique",L"Fond clair",L"Fond sombre"})if(w(t)+w(L"Opacité ")+40>288)fault("fond",tr(t));
+  for(auto t:{L"Coupé",L"Doux",L"Fort"})fit(t,62,12.5f);for(auto t:{L"Vérifier",L"Réessayer",L"Installer"})fit(t,78,12.5f);for(auto t:{L"Vérification…",L"Vérification impossible",L"Téléchargement…"})fit(t,206);
+  for(auto t:{L", à jour",L" disponible",L" : reviens au menu"}){std::wstring s=std::wstring(tr(L"Version "))+L"1.20.3"+tr(t);if(medium().width(s,13.5f)>(wcscmp(t,L" : reviens au menu")?206:296))fault("version trop large",s);}
+ }
+ // l'onglet, dans chaque langue, puis dans une fenetre trop basse
+ {const int w=484,h=654;std::vector<uint32_t>o((size_t)w*7*h,0xFF3A4048);for(int l=0;l<7;l++){Lang::now()=l%6;int H=l==6?539:h;std::vector<uint32_t>b((size_t)w*H,0xFF3A4048);Canvas a;a.p=b.data();a.w=w;a.h=H;Interface u;u.set.lang=l%6?l+1:0;u.set.audio=2;u.set.quick=l==6;u.hz=180;u.blur=.5f;u.news=std::wstring(tr(L"Version "))+L"1.2.0"+tr(L", à jour");u.action=tr(L"Vérifier");const wchar_t*q[]={L"Z",L"Q",L"S",L"D"};for(int i=0;i<4;i++)u.caps[0][i]=u.caps[1][i]=q[i];u.caps[1][3]=tr(L"Espace");u.show(true);for(int i=0;i<90;i++)u.step(1/60.f);u.draw(a,0,0,w,H,22);for(int y=0;y<H;y++)memcpy(&o[(size_t)y*w*7+l*w],&b[(size_t)y*w],w*4);}
+  f=fopen((std::string(v[2])+"-reglages.ppm").c_str(),"wb");fprintf(f,"P6 %d %d 255\n",w*7,h);for(uint32_t p:o){fputc(p>>16&255,f);fputc(p>>8&255,f);fputc(p&255,f);}fclose(f);}
+ printf(bad?"%d defaut(s)\n":"tout est bon\n",bad);return bad!=0;}

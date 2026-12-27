@@ -1,5 +1,14 @@
 # Patch notes
 
+## 1.2.0 (27 décembre 2026)
+Le jeu parle six langues : français, anglais, allemand, portugais du Brésil, espagnol et italien.
+The game now speaks six languages: French, English, German, Brazilian Portuguese, Spanish and Italian.
+
+- La langue de Windows est choisie toute seule. Si elle n'est pas dans la liste, le jeu est en anglais.
+- Réglage « Langue » pour en changer quand on veut, sans relancer.
+- Lettres accentuées dessinées dans le style de la borne. L'écran de jeu d'origine ne change pas.
+- L'onglet des réglages se réduit pour tenir en entier dans une petite fenêtre.
+
 ## 1.1.0 (27 décembre 2026)
 Le jeu est beaucoup plus léger.
 

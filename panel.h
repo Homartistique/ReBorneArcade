@@ -1,13 +1,14 @@
 // Boutons de la fenetre, onglet de reglages et confirmation. Dimensions en pixels logiques, s = agrandissement de l'ecran.
 #pragma once
 #include "glass.h"
+#include "lang.h"
 #include "ui.h"
 
-struct Settings { float bright = .5f, volume = .8f; int theme = 0, audio = 0; bool shy = true; float blur = .5f; bool smart = true; int neon = 1; bool quick = false, moves = true; int fps = 0; }; // fps : limite d'images par seconde, 0 = celle de l'ecran ; quick : mode performance, moves : animations de la fenetre ; theme : 0 automatique, 1 clair, 2 sombre ; audio : 0 normal, 1 3D, 2 3D acoustique
+struct Settings { float bright = .5f, volume = .8f; int theme = 0, audio = 0; bool shy = true; float blur = .5f; bool smart = true; int neon = 1; bool quick = false, moves = true; int fps = 0; int lang = 0; }; // lang : 0 automatique, sinon numero de Lang + 1 ; fps : limite d'images par seconde, 0 = celle de l'ecran ; quick : mode performance, moves : animations de la fenetre ; theme : 0 automatique, 1 clair, 2 sombre ; audio : 0 normal, 1 3D, 2 3D acoustique
 
 struct Interface {
-  enum Hit { NONE, GEAR, FULL, MINI, CLOSE, BRIGHT, THEME, BLUR, SMART, NEON0, NEON1, NEON2, VOLUME, AUDIO, FPS, QUICK, MOVES, SHY, SWAP, KEY0, KEY7 = KEY0 + 7, NO, YES, NEVER, UPDATE, INSIDE, COUNT };
-  static constexpr float PW = 336, PH = 630, EDGE = 14, TOP = 12, BAR = 40;
+  enum Hit { NONE, GEAR, FULL, MINI, CLOSE, BRIGHT, THEME, BLUR, SMART, NEON0, NEON1, NEON2, VOLUME, AUDIO, FPS, LANG0, LANG1, QUICK, MOVES, SHY, SWAP, KEY0, KEY7 = KEY0 + 7, NO, YES, NEVER, UPDATE, INSIDE, COUNT };
+  static constexpr float PW = 336, PH = 637, EDGE = 14, TOP = 12, BAR = 40;
   Settings set; float s = 1, day = 0, blur = .5f; Spring pill; bool full = false; std::wstring caps[2][4]; int listen = -1, hot = NONE, drag = NONE, choice = NO; bool spatial = true; int hz = 60; /* images par seconde de l'ecran */ static constexpr int SLOW = 30; int limit() const { return set.fps > 0 && set.fps < hz ? std::max(SLOW, set.fps) : hz; }
   void limitTo(float v) { int top = std::max(hz, SLOW + 1), n = (int)std::lround(SLOW + (top - SLOW) * v); for (int k : {60, 75, 90, 120, 144}) if (k < top && std::abs(n - k) * 40 < top - SLOW) n = k; set.fps = n >= top ? 0 : n; }
   Spring open, ask; std::wstring question, detail, news, action; int kind = 0; /* sorte de question, voir Menu::question ; news et action : ligne des mises a jour */ int gk = 2, gx = 0, gy = 0; /* agrandissement et place de l'image du jeu */ float glow[COUNT] = {}; Spring knob, fast, flow; double t = 0;
@@ -29,12 +30,13 @@ struct Interface {
   uint64_t key() const {
     uint64_t v = 1469598103934665603ull; auto add = [&](uint64_t x) { v = (v ^ x) * 1099511628211ull; }; auto real = [&](float f) { add((uint64_t)(int64_t)std::lround(f * 2048)); };
     real(open.v); real(ask.v); for (int i = GEAR; i <= CLOSE; i++) real(glow[i]); add(full); add(ask.to > 0); if (open.v == 0) return v;
-    for (float f : glow) real(f); for (float f : {pill.v, knob.v, fast.v, flow.v, set.bright, set.volume, blur, listen >= 0 ? std::sin((float)t * 6) : 0.f}) real(f); for (int i : {limit(), hz, set.theme, set.audio, (int)set.smart, listen}) add(i); for (auto& p : caps) for (auto& w : p) for (wchar_t c : w) add(c); for (wchar_t c : news + action) add(c); return v;
+    for (float f : glow) real(f); for (float f : {pill.v, knob.v, fast.v, flow.v, set.bright, set.volume, blur, listen >= 0 ? std::sin((float)t * 6) : 0.f}) real(f); for (int i : {limit(), hz, set.lang, Lang::now(), set.theme, set.audio, (int)set.smart, listen}) add(i); for (auto& p : caps) for (auto& w : p) for (wchar_t c : w) add(c); for (wchar_t c : news + action) add(c); return v;
   }
   uint32_t ink() const { return day > .5f ? 0x1C1B20 : 0xFFFFFF; }
 
   // Dessine tout dans le rectangle x,y,w,h de c (la fenetre). radius : ses coins.
   void draw(Canvas& c, int x, int y, int w, int h, float radius, float fade = 1) {
+    const float whole = s, fit = std::min(1.f, h / ((PH + 14) * s)); s *= 1 + (fit - 1) * smooth(open.v); // fenetre trop basse : l'onglet ouvert se reduit pour tenir en entier
     boxes.clear(); float right = x + w - EDGE * s, top = y + TOP * s, bw = 4 * 36 * s + 8 * s, o = std::max(0.f, open.v), q = clamp01(ask.v); const uint32_t I = ink();
     // Le verre de la barre s'etire pour devenir l'onglet.
     float pw = bw + (PW * s - bw) * o, ph = BAR * s + (PH * s - BAR * s) * o, grow = 6 * s * std::min(1.f, o), px = right + grow - pw, py = top - grow, pr = (20 + 2 * std::min(1.f, o)) * s;
@@ -47,6 +49,7 @@ struct Interface {
     }
     float a = smooth((o - .55f) / .45f) * fade; if (a > 0) { c.clip(px + 2 * s, py, pw - 4 * s, ph - 2 * s); content(c, right + 6 * s - PW * s, top - 6 * s, a); c.unclip(); }
     if (q > 0) card(c, x, y, w, h, radius, q);
+    s = whole;
   }
 
 private:
@@ -71,32 +74,34 @@ private:
   void knobButton(Canvas& c, float x, float y, Icon::Id icon, int id, float a) { const float D = 42 * s; if (day > .5f) c.round(x, y + 1.5f * s, D, D, D / 2, 0x000020, .10f * a); c.round(x, y, D, D, D / 2, 0xFFFFFF, (.86f + .14f * glow[id]) * a); Icon::draw(c, icon, x + D / 2 + (icon == Icon::SPEAKER ? -1.5f * s : icon == Icon::ECHO ? -.5f * s : 0), y + D / 2, icon == Icon::ECHO ? s * .92f : s, 0x26252B, .92f * a); add(x, y, D, D, id); }
   void content(Canvas& c, float x, float y, float a) {
     const uint32_t I = ink(); const float L = 20 * s, R = (PW - 20) * s; auto T = [&](const std::wstring& m, float px, float py, float size, float k, int al = 0, bool b = false) { c.text(b ? bold() : medium(), size * s, m, x + px, y + py * s, I, a * k, al); };
-    T(L"Réglages", L, 32, 16.5f, 1, 0, true);
-    static const wchar_t *const theme[] = {L"automatique", L"clair", L"sombre"}, *const audio[] = {L"normal", L"3D", L"3D acoustique"}; static const Icon::Id ti[] = {Icon::AUTO, Icon::SUN, Icon::MOON}, ai[] = {Icon::SPEAKER, Icon::SPACE, Icon::ECHO};
-    T(L"Fond " + std::wstring(theme[set.theme]), L, 70, 13.5f, .95f); T(L"Opacité " + std::to_wstring((int)std::lround((1 - set.bright) * 100)) + L"\u00A0%", R, 70, 13.5f, .62f, 2);
-    slider(c, x + L, y + 79 * s, 244 * s, set.bright, Icon::SUN, BRIGHT, a); knobButton(c, x + R - 42 * s, y + 79 * s, ti[set.theme], THEME, a);
-    T(set.smart ? L"Flou automatique" : L"Flou", L, 144, 13.5f, .95f); T(blur < .015f ? L"Net" : std::to_wstring((int)std::lround(blur * 100)) + L"\u00A0%", R, 144, 13.5f, .62f, 2);
-    slider(c, x + L, y + 153 * s, 244 * s, blur, Icon::DROP, BLUR, a); knobButton(c, x + R - 42 * s, y + 153 * s, Icon::WAND, SMART, a * (set.smart ? 1 : .55f));
-    T(L"Son " + std::wstring(audio[set.audio]), L, 218, 13.5f, .95f); T(set.volume <= 0 ? L"Coupé" : std::to_wstring((int)std::lround(set.volume * 100)) + L"\u00A0%", R, 218, 13.5f, .62f, 2);
-    slider(c, x + L, y + 227 * s, 244 * s, set.volume, Icon::NOTE, VOLUME, a); knobButton(c, x + R - 42 * s, y + 227 * s, ai[set.audio], AUDIO, a);
-    T(L"Néon", L, 302, 13.5f, .95f); static const wchar_t* const level[] = {L"Coupé", L"Doux", L"Fort"}; float nw = 70 * s, nx = x + R - 3 * nw, ny = y + 282 * s; c.round(nx, ny, 3 * nw, 30 * s, 15 * s, I, (day > .5f ? .11f : .13f) * a); c.round(nx + 2 * s + pill.v * nw, ny + 2 * s, nw - 4 * s, 26 * s, 13 * s, 0xFFFFFF, .92f * a);
+    T(tr(L"Réglages"), L, 32, 16.5f, 1, 0, true);
+    const wchar_t *const theme[] = {tr(L"Fond automatique"), tr(L"Fond clair"), tr(L"Fond sombre")}, *const audio[] = {tr(L"Son normal"), tr(L"Son 3D"), tr(L"Son 3D acoustique")}; static const Icon::Id ti[] = {Icon::AUTO, Icon::SUN, Icon::MOON}, ai[] = {Icon::SPEAKER, Icon::SPACE, Icon::ECHO};
+    T(theme[set.theme], L, 66, 13.5f, .95f); T(std::wstring(tr(L"Opacité ")) + std::to_wstring((int)std::lround((1 - set.bright) * 100)) + L"\u00A0%", R, 66, 13.5f, .62f, 2);
+    slider(c, x + L, y + 75 * s, 244 * s, set.bright, Icon::SUN, BRIGHT, a); knobButton(c, x + R - 42 * s, y + 75 * s, ti[set.theme], THEME, a);
+    T(set.smart ? tr(L"Flou automatique") : tr(L"Flou"), L, 138, 13.5f, .95f); T(blur < .015f ? std::wstring(tr(L"Net")) : std::to_wstring((int)std::lround(blur * 100)) + L"\u00A0%", R, 138, 13.5f, .62f, 2);
+    slider(c, x + L, y + 147 * s, 244 * s, blur, Icon::DROP, BLUR, a); knobButton(c, x + R - 42 * s, y + 147 * s, Icon::WAND, SMART, a * (set.smart ? 1 : .55f));
+    T(audio[set.audio], L, 210, 13.5f, .95f); T(set.volume <= 0 ? std::wstring(tr(L"Coupé")) : std::to_wstring((int)std::lround(set.volume * 100)) + L"\u00A0%", R, 210, 13.5f, .62f, 2);
+    slider(c, x + L, y + 219 * s, 244 * s, set.volume, Icon::NOTE, VOLUME, a); knobButton(c, x + R - 42 * s, y + 219 * s, ai[set.audio], AUDIO, a);
+    T(tr(L"Néon"), L, 294, 13.5f, .95f); const wchar_t* const level[] = {tr(L"Coupé"), tr(L"Doux"), tr(L"Fort")}; float nw = 70 * s, nx = x + R - 3 * nw, ny = y + 274 * s; c.round(nx, ny, 3 * nw, 30 * s, 15 * s, I, (day > .5f ? .11f : .13f) * a); c.round(nx + 2 * s + pill.v * nw, ny + 2 * s, nw - 4 * s, 26 * s, 13 * s, 0xFFFFFF, .92f * a);
     for (int i = 0; i < 3; i++) { float on = clamp01(1 - std::fabs(pill.v - i)); c.text(medium(), 12.5f * s, level[i], nx + (i + .5f) * nw, ny + 19.5f * s, on > .5f ? 0x26252B : I, a * (on > .5f ? .95f : .7f + .3f * glow[NEON0 + i]), 1); add(nx + i * nw, ny, nw, 30 * s, NEON0 + i); }
     for (int p = 0; p < 2; p++) {
-      float cx = p ? R - 57 * s : L + 57 * s; T(p ? L"Joueur 2" : L"Joueur 1", cx, 338, 13.5f, .95f, 1);
+      float cx = p ? R - 57 * s : L + 57 * s; T(p ? tr(L"Joueur 2") : tr(L"Joueur 1"), cx, 330, 13.5f, .95f, 1);
       static const float at[4][2] = {{0, 0}, {-1, 1}, {0, 1}, {1, 1}}; // haut, gauche, bas, droite
       for (int k = 0; k < 4; k++) {
-        int id = KEY0 + p * 4 + k; float D = 34 * s, kx = x + cx + at[k][0] * 38 * s - D / 2, ky = y + (349 + at[k][1] * 38) * s; bool on = listen == p * 4 + k; c.round(kx, ky, D, D, 9 * s, I, (.10f + .10f * glow[id]) * a);
+        int id = KEY0 + p * 4 + k; float D = 34 * s, kx = x + cx + at[k][0] * 38 * s - D / 2, ky = y + (341 + at[k][1] * 38) * s; bool on = listen == p * 4 + k; c.round(kx, ky, D, D, 9 * s, I, (.10f + .10f * glow[id]) * a);
         if (on) c.round(kx - s, ky - s, D + 2 * s, D + 2 * s, 10 * s, 0x0A84FF, a * (.75f + .25f * std::sin((float)t * 6)), 2 * s); else c.round(kx, ky, D, D, 9 * s, I, .14f * a, s);
         std::wstring m = on ? L"…" : caps[p][k]; float size = m.size() > 4 ? 8.5f : m.size() > 2 ? 10.5f : 14.5f; c.text(medium(), size * s, m, kx + D / 2, ky + D / 2 + size * .36f * s, I, a * .95f, 1); add(kx, ky, D, D, id);
       }
     }
-    float mx = x + PW * s / 2, my = y + 385 * s; c.round(mx - 17 * s, my - 17 * s, 34 * s, 34 * s, 17 * s, I, (.08f + .12f * glow[SWAP]) * a); Icon::draw(c, Icon::SWAP, mx, my, s * .9f, I, .85f * a); add(mx - 17 * s, my - 17 * s, 34 * s, 34 * s, SWAP);
-    auto toggle = [&](const wchar_t* name, float ty, float v, int id, float k) { v = clamp01(v); float b = a * k, sx = x + R - 44 * s, sy = y + (ty - 18) * s; c.text(medium(), 13.5f * s, name, x + L, y + ty * s, I, b * .95f); c.round(sx, sy, 44 * s, 26 * s, 13 * s, I, .16f * (1 - v) * b); c.round(sx, sy, 44 * s, 26 * s, 13 * s, 0x0A84FF, v * b); c.round(sx + (2 + 18 * v) * s, sy + 2 * s, 22 * s, 22 * s, 11 * s, 0xFFFFFF, b); if (k > .9f) add(x + L, sy - 4 * s, R - L, 34 * s, id); };
-    c.round(x + L, y + 436 * s, R - L, std::max(1.f, s), 0, I, .10f * a);
-    toggle(L"Mode performance", 463, fast.v, QUICK, 1); { const bool free = hz > SLOW + 1; const float b = a * (free ? 1 : .4f); /* ecran a 30 Hz ou moins : rien a limiter, le curseur est grise */ T(L"Images par seconde", L, 498, 13.5f, free ? .95f : .38f); const float w = 118 * s, H = 24 * s, sx = x + R - w, sy = y + 481 * s, f = H + (w - H) * (free ? clamp01((limit() - SLOW) / (float)(hz - SLOW)) : 1); T(std::to_wstring(limit()), R - w - 10 * s, 498, 13.5f, free ? .62f : .25f, 2);
+    float mx = x + PW * s / 2, my = y + 377 * s; c.round(mx - 17 * s, my - 17 * s, 34 * s, 34 * s, 17 * s, I, (.08f + .12f * glow[SWAP]) * a); Icon::draw(c, Icon::SWAP, mx, my, s * .9f, I, .85f * a); add(mx - 17 * s, my - 17 * s, 34 * s, 34 * s, SWAP);
+    auto toggle = [&](const wchar_t* name, float ty, float v, int id, float k) { v = clamp01(v); float b = a * k, sx = x + R - 44 * s, sy = y + (ty - 18) * s; c.text(medium(), 13.5f * s, name, x + L, y + ty * s, I, b * .95f); c.round(sx, sy, 44 * s, 26 * s, 13 * s, I, .16f * (1 - v) * b); c.round(sx, sy, 44 * s, 26 * s, 13 * s, 0x0A84FF, v * b); c.round(sx + (2 + 18 * v) * s, sy + 2 * s, 22 * s, 22 * s, 11 * s, 0xFFFFFF, b); if (k > .9f) add(x + L, sy - 3 * s, R - L, 32 * s, id); };
+    c.round(x + L, y + 428 * s, R - L, std::max(1.f, s), 0, I, .10f * a);
+    { T(tr(L"Langue"), L, 453, 13.5f, .95f); const float w = 150 * s, H = 26 * s, sx = x + R - w, sy = y + 435 * s, m = sy + H / 2; c.round(sx, sy, w, H, H / 2, I, (day > .5f ? .11f : .13f) * a); c.text(medium(), 12.5f * s, set.lang ? Lang::name(set.lang - 1) : tr(L"Automatique"), sx + w / 2, sy + 17.5f * s, I, .95f * a, 1);
+      for (int i = 0; i < 2; i++) { float q = i ? 1 : -1, u = sx + (i ? w - 13 * s : 13 * s); if (glow[LANG0 + i] > 0) c.round(u - 11 * s, m - 11 * s, 22 * s, 22 * s, 11 * s, I, .16f * glow[LANG0 + i] * a); Icon::draw(c, i ? Icon::NEXT : Icon::PREV, u + q * .5f * s, m, s, I, .85f * a); add(i ? sx + w / 2 : sx, sy - 3 * s, w / 2, 32 * s, LANG0 + i); } }
+    toggle(tr(L"Mode performance"), 485, fast.v, QUICK, 1); { const bool free = hz > SLOW + 1; const float b = a * (free ? 1 : .4f); /* ecran a 30 Hz ou moins : rien a limiter, le curseur est grise */ T(tr(L"Images par seconde"), L, 517, 13.5f, free ? .95f : .38f); const float w = 118 * s, H = 24 * s, sx = x + R - w, sy = y + 500 * s, f = H + (w - H) * (free ? clamp01((limit() - SLOW) / (float)(hz - SLOW)) : 1); T(std::to_wstring(limit()), R - w - 10 * s, 517, 13.5f, free ? .62f : .25f, 2);
       c.round(sx, sy, w, H, H / 2, I, (day > .5f ? .11f : .13f) * b); if (day > .5f) c.round(sx, sy + 1.5f * s, f, H, H / 2, 0x000020, .10f * b); c.round(sx, sy, f, H, H / 2, 0xFFFFFF, (.86f + .14f * glow[FPS]) * b); if (free) add(sx, sy, w, H, FPS); }
-    toggle(L"Animations de la fenêtre", 533, flow.v, MOVES, 1 - .65f * clamp01(fast.v)); toggle(L"Visible sur les captures d'écran", 568, knob.v, SHY, 1);
-    T(news, L, 606, 13.5f, .95f); float uw = 84 * s, ux = x + R - uw, uy = y + 586 * s; bool can = !action.empty(); c.round(ux, uy, uw, 30 * s, 15 * s, I, (.13f + .10f * (can ? glow[UPDATE] : 0)) * a); c.text(medium(), 12.5f * s, can ? action : L"…", ux + uw / 2, uy + 19.5f * s, I, .95f * a, 1); if (can) add(ux, uy, uw, 30 * s, UPDATE);
+    toggle(tr(L"Animations de la fenêtre"), 549, flow.v, MOVES, 1 - .65f * clamp01(fast.v)); toggle(tr(L"Visible sur les captures d'écran"), 581, knob.v, SHY, 1);
+    T(news, L, 613, 13.5f, .95f); float uw = 84 * s, ux = x + R - uw, uy = y + 593 * s; bool can = !action.empty(); c.round(ux, uy, uw, 30 * s, 15 * s, I, (.13f + .10f * (can ? glow[UPDATE] : 0)) * a); c.text(medium(), 12.5f * s, can ? action : L"…", ux + uw / 2, uy + 19.5f * s, I, .95f * a, 1); if (can) add(ux, uy, uw, 30 * s, UPDATE);
   }
   void card(Canvas& c, int x, int y, int w, int h, float radius, float q) {
     c.round((float)x, (float)y, (float)w, (float)h, radius, 0x000000, .62f * q, 0, Glass::SQUIRCLE); add((float)x, (float)y, (float)w, (float)h, INSIDE);
