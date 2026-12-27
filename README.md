@@ -1,13 +1,13 @@
-# Borne Glass
+# ReBorneArcade
 
 Un lecteur pour la borne d'arcade Pac-Man de 1980, dans une fenêtre moderne en verre, posée sur le bureau Windows. Le jeu tourne tel quel à partir de ton propre fichier, seul l'habillage est neuf.
 
 **Projet de fan, sans lien avec Bandai Namco.** Pac-Man est une marque de Bandai Namco Entertainment. Ce dépôt et les versions publiées ne contiennent ni ROM, ni image, ni musique, ni son du jeu : tout est lu dans le fichier que tu fournis. Merci de ne jamais ajouter de ROM ici, ni de lien pour en télécharger.
 
 ## Jouer
-1. Mettre `BorneGlass.exe` dans un dossier, sous Windows 10 ou 11 en 64 bits.
+1. Mettre `ReBorneArcade.exe` dans un dossier, sous Windows 10 ou 11 en 64 bits.
 2. Poser à côté ton propre `pacman.zip` (jeu MAME « pacman », version Midway, 10 fichiers, vérifiés au lancement).
-3. Lancer `BorneGlass.exe`. Les réglages sont gardés dans `PacMan.ini`, à côté.
+3. Lancer `ReBorneArcade.exe`. Les réglages sont gardés dans `PacMan.ini`, à côté.
 
 ## Ce qu'il y a dedans
 Les nouveautés de chaque version sont dans [CHANGELOG.md](CHANGELOG.md).
@@ -22,7 +22,7 @@ Les codes du jeu en ligne contiennent l'adresse IP : ne les donner qu'à son ami
 ## Mises à jour
 Au lancement, le programme demande à GitHub quelle est la dernière version publiée. Il ne transmet rien sur le joueur, et n'installe rien sans son accord. Le fichier reçu n'est gardé que si son empreinte SHA-256 est celle annoncée par GitHub.
 
-Pour publier une version : changer les deux lignes de `version.h`, compléter `CHANGELOG.md`, compiler, puis créer une version GitHub avec l'étiquette `v` suivie du numéro (par exemple `v1.1.0`) et y joindre `BorneGlass.exe`. Le dépôt doit être public pour que les joueurs la reçoivent.
+Pour publier une version : changer les deux lignes de `version.h`, compléter `CHANGELOG.md`, compiler, puis créer une version GitHub avec l'étiquette `v` suivie du numéro (par exemple `v1.1.0`) et y joindre `ReBorneArcade.exe`. Le dépôt doit être public pour que les joueurs la reçoivent.
 
 ## Compiler
 Avec MinGW-w64 64 bits : `build.bat` sous Windows (par exemple avec MSYS2), `build.sh` sous Linux.

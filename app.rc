@@ -6,8 +6,8 @@ FILEVERSION VERSION_NUMBERS
 PRODUCTVERSION VERSION_NUMBERS
 BEGIN
 BLOCK "StringFileInfo" BEGIN BLOCK "040C04B0" BEGIN
-VALUE "FileDescription","Borne Glass"
-VALUE "ProductName","Borne Glass"
+VALUE "FileDescription","ReBorneArcade"
+VALUE "ProductName","ReBorneArcade"
 VALUE "FileVersion",VERSION
 END END
 BLOCK "VarFileInfo" BEGIN VALUE "Translation",0x40C,1200 END

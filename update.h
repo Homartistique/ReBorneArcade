@@ -14,7 +14,7 @@
 
 struct Update {
   enum State { IDLE, CHECKING, LATEST, FOUND, FAILED, LOADING, READY, BROKEN };
-  static constexpr const char* REPO = "Homartistique/borne-glass", * FILE_ = "BorneGlass.exe";
+  static constexpr const char* REPO = "Homartistique/ReBorneArcade", * FILE_ = "ReBorneArcade.exe";
   std::atomic<int> state{IDLE}, percent{0};
   std::wstring exe;                                     // chemin du programme en cours
   std::string api = std::string("https://api.github.com/repos/") + REPO + "/releases/latest", home = std::string("https://github.com/") + REPO + "/releases/download/";
@@ -72,7 +72,7 @@ private:
 #ifndef TEST
     if (c.nScheme != INTERNET_SCHEME_HTTPS) return 0;
 #endif
-    HINTERNET s = WinHttpOpen(L"BorneGlass", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, 0, 0, 0), h = 0, r = 0; int code = 0; DWORD v = 0, n = sizeof v, total = 0, got = 0; bool ok = false;
+    HINTERNET s = WinHttpOpen(L"ReBorneArcade", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, 0, 0, 0), h = 0, r = 0; int code = 0; DWORD v = 0, n = sizeof v, total = 0, got = 0; bool ok = false;
     if (s) { WinHttpSetTimeouts(s, 4000, 4000, 6000, 10000); h = WinHttpConnect(s, host, c.nPort, 0); } if (h) r = WinHttpOpenRequest(h, L"GET", c.lpszUrlPath, 0, 0, 0, c.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
     if (r && WinHttpSendRequest(r, 0, 0, 0, 0, 0, 0) && WinHttpReceiveResponse(r, 0) && WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, 0, &v, &n, 0)) {
       code = (int)v; n = sizeof total; if (!WinHttpQueryHeaders(r, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, 0, &total, &n, 0)) total = 0; uint8_t b[16384];
