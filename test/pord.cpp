@@ -1,4 +1,4 @@
-// Niveau Pord avec la vraie ROM, lue sur place : pord pacman.zip. Regles de la manche, puis deux machines avec un faux reseau.
+// Essai de F10 en ligne avec la vraie ROM, lue sur place : pord pacman.zip.
 #define _CRT_RAND_S
 #include <cstdio>
 #include <cstdlib>
@@ -24,10 +24,8 @@ static void make(Game&G){namco_t*M=(namco_t*)aligned_alloc(64,(sizeof(namco_t)+6
 struct Bot{std::mt19937 g;uint8_t d=2;int t=0;uint8_t go(){if(t--<=0){t=5+g()%30;d=1<<(g()%4);}return d;}};
 static int pos(Game&G,int e,int a){return (e!=0)==G.duo.s.swapped?G.ram(0x4D08+a):G.duo.s.other[a];}
 static int dots(Game&G){int n=0;for(int i=0x40;i<0x3C0;i++){int c=G.m->video_ram[i];n+=c==0x10||c==0x14;}return n;}
-// Une direction qui rapproche Pord de Pac-Man, avec un peu de hasard.
 static uint8_t chase(Game&G,Bot&b){if(b.g()%5==0)return b.go();int dy=pos(G,0,0)-pos(G,1,0),dx=pos(G,0,1)-pos(G,1,1);return abs(dy)>abs(dx)?(dy<0?1:8):(dx>0?2:4);}
 // Deux pas par image, et la borne coupe les virages en diagonale : 4 points au plus.
-// fin : 0 = Pac-Man est attrape ou non, au hasard ; 1 = on finit le niveau pour lui ; 2 = super-pastille posee sur lui
 static void round_(bool easy,int seed,int fin,int level){Game G;make(G);G.start(1,easy,true);Bot a,b;a.g.seed(seed);b.g.seed(seed+1);bool pressed=false,ended=false,eaten=false,blueSeen=false;int top=0,n0=-1,lives=0,s0=0,s1=0,lv=0,wall=0,fast=0,prevStage=0,played=0,lost=0,stage=0;long still=0,moves=0;Pord seen{};uint16_t ptr=0;
  for(int i=0;i<60*400;i++){Pord&p=G.duo.s.pord;int st=G.ram(0x4E04);if(!p.stage&&!ended&&st==3){G.ram(0x4E14)=3;if(G.ram(0x4E13)<level){if(i%300==200)G.ram(0x4E0E)=0xF3;}else if(!pressed){pressed=true;G.duoFrame(Pord::KEY,0);continue;}else if(i%300==200)G.ram(0x4E0E)=0xF3;}
   if(p.stage==Pord::ROUND&&p.live&&st==3){played++;if(fin==1&&played==40)G.ram(0x4E0E)=0xF3;if(fin==2&&played==30){for(int k=0;k<5;k++)G.ram(0x4DA6+k)=1;G.ram(0x4DCB)=0;G.ram(0x4DCC)=4;}}

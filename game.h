@@ -69,8 +69,7 @@ struct Game {
     if (duo.eating()) { int k = 0; do { duo.capture(); last = duo.special(); skip(a); } while (last && ++k < 150); if (!m->no_video) redraw(); }
   }
   bool last = false;
-  // Niveau Pord. Tout se passe entre deux niveaux : on garde l'etat complet de la borne, on joue la manche, puis on le remet.
-  // Vies et scores reviennent ainsi exactement comme avant. Vrai si la borne est figee pendant cette image.
+  // F10 en ligne. Vrai si la borne est figee pendant cette image.
   Save* before = nullptr;
   bool pordFrame(uint8_t a) {
     enum { BETWEEN = 0x22, PLAYING = 3, DIED = 4, CLEARED = 0x0C }; // valeurs de 4E04
@@ -87,7 +86,7 @@ struct Game {
     p.t++; namco_hush(m, 16500);
     if (p.stage == Pord::INTRO && p.t >= Pord::INTRO_END) { p.live = p.caught = p.scared = p.half = 0; p.away = p.fear = 0; go(Pord::ROUND); }
     else if (p.stage == Pord::RESULT && p.t >= Pord::RESULT_END) {
-      auto snd = m->sound; const bool blind = m->no_video; load(*before); m->sound = snd; m->no_video = blind; duo.s.pord.held = key; ram(0x4E13)++; // le niveau Pord a pris la place du suivant
+      auto snd = m->sound; const bool blind = m->no_video; load(*before); m->sound = snd; m->no_video = blind; duo.s.pord.held = key; ram(0x4E13)++;
       const int at = ram(0x4E0A) | ram(0x4E0B) << 8; if (at < 0x4000 && m->rom_cpu[at] != 0x14) { ram(0x4E0A) = (uint8_t)(at + 1); ram(0x4E0B) = (uint8_t)((at + 1) >> 8); }
     }
     return true;

@@ -70,7 +70,7 @@ struct Duo {
 
   void swap() { const uint16_t* v = vars(); for (int i = 0; i < DuoState::N; i++) { uint8_t t = ram(v[i]); ram(v[i]) = s.other[i]; s.other[i] = t; } s.swapped = !s.swapped; }
   void use(bool second) { if (s.swapped != second) swap(); m->in0 = (m->in0 & 0xF0) | stick(s.in[owner(second)]); }
-  // Niveau Pord : le premier passage est toujours Pac-Man, le deuxieme Pord, quel que soit le joueur qui les dirige.
+  // F10 en ligne.
   bool pord() const { return s.pord.round(); }
   int owner(int entity) const { return pord() ? (entity ? s.pord.who : !s.pord.who) : entity; }   // joueur qui dirige ce personnage
   int entity(int player) const { return pord() ? player == s.pord.who : player; }                // personnage de ce joueur
@@ -124,8 +124,8 @@ struct Duo {
     }
   }
 
-  // ---- niveau Pord
-  uint8_t under[9] = {}, bonus = 0, still[DuoState::N] = {}; int cells[9] = {}, covered = 0; // ce que Pord ne doit pas manger, le temps d'un pas
+  // ---- F10 en ligne
+  uint8_t under[9] = {}, bonus = 0, still[DuoState::N] = {}; int cells[9] = {}, covered = 0;
   void cover() {
     const int y = s.swapped ? ram(0x4D39) : s.other[2], x = s.swapped ? ram(0x4D3A) : s.other[3]; covered = 0;
     for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { const int a = (x + i - 0x20) * 32 + y + j - 0x20 + 0x40; if (a < 0x40 || a >= 0x3C0) continue; uint8_t& c = m->video_ram[a]; if (c == 0x10 || c == 0x14) { cells[covered] = a; under[covered++] = c; c = 0x40; } }
@@ -135,14 +135,13 @@ struct Duo {
   void hunt(int n) {
     Pord& p = s.pord; const uint16_t* v = vars();
     if (n == 0) { use(false); ram(0x4E09) = (uint8_t)owner(0); if (s.fresh) refresh(); banish(); }
-    else if (n == 1) { // Pord marche : a mi-vitesse quand il a peur, pas du tout quand il vient d'etre mange
+    else if (n == 1) {
       use(true); cover(); p.half ^= 1; for (int i = 0; i < DuoState::N; i++) still[i] = ram(v[i]);
     } else if (n == 2) {
       if (p.away || (p.scared && p.half)) for (int i = 0; i < DuoState::N; i++) ram(v[i]) = still[i];
       uncover(); use(false); ram(0x4E09) = 0; aim(); banish();
     } else if (n == 6) { ram(0x4E09) = 0; meet(); }
   }
-  // Les deux fantomes partis : hors de l'ecran, comptes comme deja dehors pour ne pas retenir les autres dans la maison.
   void banish() {
     if (!pord() || ram(0x4E04) != 3) return;
     for (int g = 0; g < 4; g++) if (!(s.pord.keep >> g & 1)) {
@@ -157,8 +156,8 @@ struct Duo {
     if (p.away || ram(0x4DA4) || ram(0x4DA5)) return;
     const bool same = ram(0x4D39) == s.other[2] && ram(0x4D3A) == s.other[3], close = abs(ram(0x4D08) - s.other[0]) < 5 && abs(ram(0x4D09) - s.other[1]) < 5;
     if (!same && !close) return;
-    if (!p.scared) { ram(0x4DA4) = ram(0x4DA5) = 1; return; }     // comme un contact d'origine : la borne joue la mort de Pac-Man
-    p.scared = 0; p.away = Pord::AWAY; ram(0x4EBC) |= 8; use(true); place(HOME, 0x94, 2, 0x00, 0x01); use(false); // mange : il repart au-dessus de la maison
+    if (!p.scared) { ram(0x4DA4) = ram(0x4DA5) = 1; return; }
+    p.scared = 0; p.away = Pord::AWAY; ram(0x4EBC) |= 8; use(true); place(HOME, 0x94, 2, 0x00, 0x01); use(false);
   }
   void drawPord(int y, int x) {
     const Pord& p = s.pord; const int dir = s.swapped ? ram(0x4D30) : s.other[10], step = ram(0x4DC0) & 1; const uint8_t X = (uint8_t)(x + 7), Y = (uint8_t)(8 - y);

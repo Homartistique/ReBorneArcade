@@ -95,7 +95,7 @@ static void dayLight(bool game,bool below,bool lives){static uint8_t text[288*22
 #endif
   for(int i=0;i<288*224;i++)if(text[i])img[i]=dayText(img[i]);}
 static int colourOf(bool second){return L.state!=Online::OFF?L.col[second]:second?N.color:N.first;}
-// Couleur d'un personnage : celle du joueur qui le dirige, sauf Pord, toujours vert clair.
+// Couleur d'un personnage.
 static uint32_t tintOf(int entity){return entity&&G.duo.pord()?Pord::RGB:Menu::rgb(colourOf(G.duo.owner(entity)!=0));}
 #ifdef TEST
 // Essai : un labyrinthe invente, car la ROM maison n'a pas de murs.
@@ -154,14 +154,14 @@ static void paintWalls(){
   if(getenv("LABY"))for(int i=0;i<224*288;i++)if(maze[i]==0x2121FF&&img[i]==0x2121FF)img[i]=wallTint(img[i]);
 #endif
 }
-// Niveau Pord : l'annonce, puis le resultat, par-dessus l'image de la borne arretee.
+// F10 en ligne : par-dessus l'image de la borne arretee.
 static void pordDraw(){Pord p=G.duo.s.pord;
 #ifdef TEST
   if(const char*e=getenv("PORD")){p.stage=Pord::INTRO;p.t=(uint16_t)atoi(e);p.keep=6;p.who=0;L.friendUser="MAXIMILIEN";}
 #endif
   if(!p.frozen())return;const bool mine=L.me==p.who;std::wstring who=mine?N.name:std::wstring(L.friendUser.begin(),L.friendUser.end());
   if(p.stage==Pord::INTRO)N.pordIntro(img,M,p,who,mine,V.day>.5f,dayText);else N.overlay(img,M,tr(p.caught?L"PORD A GAGNÉ !":L"PORD A PERDU !"),140,Pord::RGB);}
-// Ses bruits : un par fantome presente, son arrivee, la fleche. seen : la plus grande image deja entendue, car le jeu en ligne revient parfois un peu en arriere.
+// seen : la plus grande image deja entendue, car le jeu en ligne revient parfois un peu en arriere.
 static void pordSounds(){static int seen=0;const Pord&p=G.duo.s.pord;if(p.stage!=Pord::INTRO){seen=0;return;}
   const struct{int at;Sounds::Id id;}when[]={{Pord::SHOW,Sounds::TICK},{Pord::SHOW+Pord::EACH,Sounds::TICK},{Pord::SHOW+2*Pord::EACH,Sounds::TICK},{Pord::SHOW+3*Pord::EACH,Sounds::TICK},{Pord::LEAVE,Sounds::BACK},{Pord::SAY,Sounds::PLAYER},{Pord::POINT,Sounds::GO}};
   for(auto&w:when)if(seen<w.at&&p.t>=w.at)play(w.id);seen=max(seen,(int)p.t);}
@@ -332,7 +332,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     if(inMenu){bool again=l&(1<<30);if(again&&!(w==VK_BACK||((N.screen==Menu::COLOR||N.screen==Menu::END)&&(k|way(0,w)|way(1,w)))))return 0;if(N.screen==Menu::LINK&&w=='V'&&GetKeyState(VK_CONTROL)>=0)return 0;menuKey(w);return 0;}
     if(l&(1<<30))return 0;
     if((w==VK_SPACE||w=='P')&&L.state==Online::OFF){paused=!paused;}else if(w=='M')muteKey();else if(w==VK_F11)fullscreen();else if(w==VK_ESCAPE)askQuit();return 0;}
-  // F10 en ligne, chez l'hote : le niveau suivant sera le niveau Pord. Windows garde sinon cette touche pour les menus.
+  // F10 en ligne. Windows garde sinon cette touche pour les menus.
   case WM_SYSKEYDOWN:if(w==VK_F10){if(!(l&(1<<30))&&!inMenu&&L.state==Online::PLAY&&L.s&&!L.me){L.s->pord();play(Sounds::CHANGE);}return 0;}break;
   case WM_SYSKEYUP:if(w==VK_F10)return 0;break;
   case WM_KEYUP:keys.up(way(0,w));keys2.up(way(1,w));return 0;

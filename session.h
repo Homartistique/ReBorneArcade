@@ -17,7 +17,7 @@ struct Session {
   int hashFrame = -1, theirHashFrame = -1; uint32_t hashes[8] = {}, theirHash = 0; int hashAt[8];
   int remoteFrame = 0, overSince = -1, finalScore[2] = {}; double lead = 0, theirLead = 0; long rollbacks = 0;
 
-  int calls = 0; void pord() { if (!me) calls = 6; } // F10, chez l'hote : envoye avec ses directions
+  int calls = 0; void pord() { if (!me) calls = 6; }
   Session(Game* game, int player) : g(game), me(player), saves(AHEAD + 4) { redo = 1 << 30; for (int& h : hashAt) h = -1; }
 
   static uint32_t digest(const Game::Save& s) { uint32_t h = 2166136261u; const uint8_t* p = s.m + offsetof(namco_t, main_ram); for (int i = 0; i < 0x400; i++) h = (h ^ p[i]) * 16777619u; p = s.m + offsetof(namco_t, video_ram); for (int i = 0; i < 0x400; i++) h = (h ^ p[i]) * 16777619u; return h; }

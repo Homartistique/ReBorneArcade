@@ -361,7 +361,7 @@ struct Menu {
     auto on = [&](int x, int y) { return x >= 0 && y >= 0 && x < 8 * k && y < 8 * k && tilePx('0' + digit, x / k, y / k) != 0; };
     for (int y = -edge; y < 8 * k + edge; y++) for (int x = -edge; x < 8 * k + edge; x++) { uint32_t& o = out[(y0 + y) * 224 + x0 + x]; if (on(x, y)) { o = c | fade; continue; } bool near_ = false; for (int v = -edge; v <= edge && !near_; v++) for (int u = -edge; u <= edge; u++) if (on(x + u, y + v)) { near_ = true; break; } if (near_) o = 0; }
   }
-  // ---- niveau Pord : l'animation d'annonce, t en images de la borne. mine : c'est ce joueur-ci qui dirige Pord. day : fonce les textes en mode clair.
+  // ---- F10 en ligne
   void body(int code, uint32_t c, int x, int y) { for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) if (int p = spritePx(code, i, j)) if (uint32_t k = colour(1, p)) { if ((k & 0xFFFF) == 0) k = c; else if ((k & 0xC0C0C0) == 0xC0C0C0) k = EYE; px(x + i, y + j, k); } }
   void pordIntro(uint32_t* out, const namco_t* sys, const Pord& p, const std::wstring& who, bool mine, bool day, uint32_t (*dark)(uint32_t)) {
     img = out; m = sys; whole(); std::fill(out + 16 * 224, out + 272 * 224, 0u); const int t = p.t, step = t / 8 & 1, Y = 132;
@@ -371,7 +371,7 @@ struct Menu {
     const bool turned = t >= Pord::COME; const double slide = ease((t - Pord::SLIDE) / 40.); int seat = 0;
     for (int i = 0; i < 4; i++) {
       const bool stays = p.keep >> i & 1; const int rank = seat; seat += stays; if (t < Pord::SHOW + i * Pord::EACH) continue;
-      if (!stays && (t >= Pord::GONE_ || (t >= Pord::LEAVE && t / 5 % 2))) continue;                       // il clignote, puis disparait
+      if (!stays && (t >= Pord::GONE_ || (t >= Pord::LEAVE && t / 5 % 2))) continue;
       const double from = 28 + 56 * i, cx = stays ? from + (44 + 56 * rank - from) * slide : from;
       body((turned ? 0x20 : 0x22) + step, team[i], (int)std::lround(cx) - 8, Y); say(names[i], (int)std::lround(cx), Y + 24, team[i]);
     }
