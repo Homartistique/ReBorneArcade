@@ -74,14 +74,15 @@ struct View {
     if (!main.c.p) return; if (anim != STILL) { animate(p, dt); if (anim != STILL) return; } if (IsIconic(h)) return;
     // On ne redessine que ce qui change : rien, quelques cases du jeu, ou tout.
     int k, x, y; area(k, x, y); uint64_t light = p.fx ? p.fx->key() : 0, look = ui.key(); auto mix = [&](uint64_t v) { look = (look ^ v) * 1099511628211ull; }; mix((uint64_t)(day * 1000)); mix(ui.set.quick); if (p.strip) for (int j = 0; j < 8; j++) for (int i = 0; i < p.stripW; i++) mix(p.strip[j * 224 + i]); if (p.ask) for (int i = 0; i < 224 * 288; i++) if (p.ask[i]) mix(p.ask[i] + (uint64_t)i * 4294967296ull);
-    dirty.clear(); int tiles = 0; bool same = drawn && light == lit && look == looked && serial == based && w == bw && ht == bh; if (same) tiles = changes(p.game, k, x, y);
+    dirty.clear(); int tiles = 0; bool same = drawn && look == looked && w == bw && ht == bh; since += dt; const bool lately = light != lit || serial != based; if (lately && since >= .0155f) same = false; // le verre et la lumiere, les plus lourds, se refont 60 fois par seconde au plus
+    if (same) tiles = changes(p.game, k, x, y);
     for (auto& r : dirty) if (r.top < px(62) && r.right > w - px(175)) tiles = 9999; // sous la barre de boutons : tout redessiner
     if (same && !tiles) return; last = p; const bool open = ui.open.v > 0 || p.ask || ui.ask.v > 0;
     if (same && open) { idle += dt; if (idle < .045f) return; } idle = 0; // sous l'onglet ouvert, l'image du jeu suffit a 20 par seconde
-    if (!same || open || tiles > 400) { { Perf::Span q(P_, Perf::COMPOSE); compose(p); } lit = light; looked = look; Perf::Span q(P_, Perf::SHOW); main.show(h); }
+    if (!same || open || tiles > 400) { { Perf::Span q(P_, Perf::COMPOSE); compose(p); } lit = light; looked = look; since = 0; Perf::Span q(P_, Perf::SHOW); main.show(h); }
     else { { Perf::Span q(P_, Perf::PART); for (auto& r : dirty) patch(p, r, k, x, y); } Perf::Span q(P_, Perf::SHOW); main.show(h, dirty); }
     std::copy(p.game, p.game + 224 * 288, shown);
-    if (check) { uint64_t l = lit, o = looked; std::vector<uint32_t> a(main.c.p, main.c.p + (size_t)w * ht); LONG had = based; if (serial == had) { compose(p); if (based == had) { checked++; if (memcmp(a.data(), main.c.p, a.size() * 4)) wrong++; } } lit = l; looked = o; } // essai : le dessin par morceaux doit donner exactement l'image complete
+    if (check) { uint64_t l = lit, o = looked; std::vector<uint32_t> a(main.c.p, main.c.p + (size_t)w * ht); LONG had = based; if (serial == had && !lately) { compose(p); if (based == had) { checked++; if (memcmp(a.data(), main.c.p, a.size() * 4)) wrong++; } } lit = l; looked = o; } // essai : le dessin par morceaux doit donner exactement l'image complete
   }
   LRESULT hit(int sx, int sy) const { POINT p{sx, sy}; ScreenToClient(h, &p); int k, x, y; area(k, x, y); if (full || ui.asking() || ui.at(p.x, p.y) || pulled(p.x, p.y)) return HTCLIENT; return p.x >= x && p.y >= y && p.x < x + 224 * k && p.y < y + 288 * k ? HTCLIENT : HTCAPTION; }
   const wchar_t* cursor(bool hand) const { POINT p; GetCursorPos(&p); ScreenToClient(h, &p); if (hand && !pull) return IDC_HAND; int c = pull ? pull : pulled(p.x, p.y); return !c ? IDC_ARROW : c == 1 || c == 4 ? IDC_SIZENWSE : IDC_SIZENESW; }
@@ -108,7 +109,7 @@ struct View {
 
 private:
   // Cases de 8 points du jeu qui ont change, regroupees en rectangles de la fenetre.
-  std::vector<RECT> dirty; uint32_t shown[224 * 288] = {}; std::vector<uint32_t> base; uint64_t lit = 0, looked = 0; volatile LONG serial = 0; LONG based = -1; int bw = 0, bh = 0; bool drawn = false; float idle = 0;
+  std::vector<RECT> dirty; uint32_t shown[224 * 288] = {}; std::vector<uint32_t> base; uint64_t lit = 0, looked = 0; volatile LONG serial = 0; LONG based = -1; int bw = 0, bh = 0; bool drawn = false; float idle = 0, since = 0;
   int changes(const uint32_t* a, int k, int x, int y) {
     int n = 0, m = day < .05f ? 0 : 3 * k; std::vector<RECT> open, next; for (int r = 0; r < 36; r++) {
       bool on[29] = {}; for (int c = 0; c < 28; c++) for (int j = 0; j < 8 && !on[c]; j++) { size_t i = (size_t)(r * 8 + j) * 224 + c * 8; on[c] = memcmp(a + i, shown + i, 32) != 0; }

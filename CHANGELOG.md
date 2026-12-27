@@ -7,6 +7,7 @@ The game now speaks six languages: French, English, German, Brazilian Portuguese
 - La langue de Windows est choisie toute seule. Si elle n'est pas dans la liste, le jeu est en anglais.
 - Réglage « Langue » pour en changer quand on veut, sans relancer.
 - Lettres accentuées dessinées dans le style de la borne. L'écran de jeu d'origine ne change pas.
+- Plus léger quand quelque chose bouge derrière la fenêtre, sur les écrans à plus de 60 Hz.
 - L'onglet des réglages se réduit pour tenir en entier dans une petite fenêtre.
 
 ## 1.1.0 (27 décembre 2026)
