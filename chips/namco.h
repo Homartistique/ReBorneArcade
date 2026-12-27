@@ -205,6 +205,8 @@ chips_display_info_t namco_display_info(namco_t* sys);
 uint32_t namco_exec(namco_t* sys, uint32_t micro_seconds);
 // altered: draw one more sprite over the decoded picture (c0/c1 are hardware sprite coordinates)
 void namco_draw_sprite(namco_t* sys, uint8_t c0, uint8_t c1, uint8_t shape, uint8_t color, uint8_t tag);
+// altered: let time pass for the sound only, all voices silent (the machine is frozen)
+void namco_hush(namco_t* sys, uint32_t micro_seconds);
 // altered: decode the picture (needed after no_video)
 void namco_decode(namco_t* sys);
 // set input bits
@@ -778,6 +780,11 @@ void _namco_decode_video(namco_t* sys) {
     CHIPS_ASSERT(sys && sys->valid);
     _namco_decode_chars(sys);
     _namco_decode_sprites(sys);
+}
+
+void namco_hush(namco_t* sys, uint32_t micro_seconds) {
+    for (int i = 0; i < 3; i++) sys->sound.voice[i].volume = 0;
+    for (uint32_t n = clk_us_to_ticks(NAMCO_CPU_CLOCK, micro_seconds); n > 0; n--) _namco_sound_tick(sys);
 }
 
 void namco_decode(namco_t* sys) {

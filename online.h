@@ -28,7 +28,7 @@ inline int closesocket(int k) { return ::close(k); }
 
 struct Addr { uint32_t ip = 0; uint16_t port = 0; bool ok() const { return ip && port; } bool operator==(const Addr& o) const { return ip == o.ip && port == o.port; } };
 
-// Code : PAC5 + 31 caracteres (sans I, L, O, U, faciles a confondre). 17 octets utiles et 2 de controle.
+// Code : PAC6 + 31 caracteres (sans I, L, O, U, faciles a confondre). 17 octets utiles et 2 de controle.
 struct Code {
   int kind = 0; uint32_t secret = 0; Addr pub, lan;           // kind : 0 invitation, 1 reponse
   static const char* alphabet() { return "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; }
@@ -36,12 +36,12 @@ struct Code {
   std::string text() const {
     uint8_t b[20] = {}; b[0] = (uint8_t)(0x10 | kind); auto w = [&](int at, uint32_t v, int n) { for (int i = 0; i < n; i++) b[at + i] = (uint8_t)(v >> 8 * i); };
     w(1, secret, 4); w(5, pub.ip, 4); w(9, pub.port, 2); w(11, lan.ip, 4); w(15, lan.port, 2); w(17, crc(b, 17), 2);
-    std::string s = "PAC5"; for (int i = 0; i < 31; i++) { if (i % 8 == 0) s += '-'; int bit = i * 5, v = (b[bit >> 3] << 8 | b[(bit >> 3) + 1]) >> (11 - (bit & 7)) & 31; s += alphabet()[v]; } return s;
+    std::string s = "PAC6"; for (int i = 0; i < 31; i++) { if (i % 8 == 0) s += '-'; int bit = i * 5, v = (b[bit >> 3] << 8 | b[(bit >> 3) + 1]) >> (11 - (bit & 7)) & 31; s += alphabet()[v]; } return s;
   }
   // Retrouve un code dans un texte colle, meme entoure d'autres mots.
   static bool parse(const std::string& in, Code& c) {
     std::string t; for (char ch : in) { if (ch >= 'a' && ch <= 'z') ch -= 32; if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) t += ch; if (t.size() > 20000) break; }
-    for (size_t at = t.find("PAC5"); at != std::string::npos; at = t.find("PAC5", at + 1)) {
+    for (size_t at = t.find("PAC6"); at != std::string::npos; at = t.find("PAC6", at + 1)) {
       if (at + 35 > t.size()) return false;
       uint8_t b[20] = {}; bool ok = true;
       for (int i = 0; i < 31 && ok; i++) { char ch = t[at + 4 + i]; if (ch == 'O') ch = '0'; if (ch == 'I' || ch == 'L') ch = '1'; const char* p = strchr(alphabet(), ch); if (!p) { ok = false; break; } int v = (int)(p - alphabet()), bit = i * 5; v <<= 11 - (bit & 7); b[bit >> 3] |= (uint8_t)(v >> 8); b[(bit >> 3) + 1] |= (uint8_t)v; }
@@ -83,7 +83,7 @@ struct Online {
   // Code colle par le joueur. Renvoie faux avec une explication dans note.
   bool paste(const std::string& t) {
     Code c; if (state == OPENING) { note = "ATTENDS UN INSTANT"; return false; } if (state != WAIT_CODE && state != LINKING) return false;
-    if (!Code::parse(t, c)) { note = t.find("PAC1-") != std::string::npos || t.find("PAC2-") != std::string::npos || t.find("PAC3-") != std::string::npos || t.find("PAC4-") != std::string::npos ? "CODE D'ANCIENNE VERSION" : "CE N'EST PAS UN CODE"; return false; }
+    if (!Code::parse(t, c)) { note = t.find("PAC1-") != std::string::npos || t.find("PAC2-") != std::string::npos || t.find("PAC3-") != std::string::npos || t.find("PAC4-") != std::string::npos || t.find("PAC5-") != std::string::npos ? "CODE D'ANCIENNE VERSION" : "CE N'EST PAS UN CODE"; return false; }
     if (c.kind == me) { note = me ? "CE CODE EST UNE RÉPONSE" : c.secret == mine.secret ? "C'EST TON PROPRE CODE" : "C'EST UNE INVITATION"; return false; }
     if (!me && c.secret != mine.secret) { note = "RÉPONSE D'UNE AUTRE PARTIE"; return false; }
     if (me) { mine.secret = c.secret; code = mine.text(); }
@@ -201,7 +201,7 @@ struct Online {
 #endif
     return o;
   }
-  static void header(std::vector<uint8_t>& b, Type t) { b = {'P', 'M', 5, (uint8_t)t}; }
+  static void header(std::vector<uint8_t>& b, Type t) { b = {'P', 'M', 6, (uint8_t)t}; }
   void names(std::vector<uint8_t>& b, bool all = true) const { for (auto* t : {&user, &machine}) { std::string c = t == &machine && !all ? "" : clean(*t, 26); // le nom du PC reste sur le reseau local
       b.push_back((uint8_t)c.size()); b.insert(b.end(), c.begin(), c.end()); } }
   static bool readNames(const uint8_t* p, int n, std::string& u, std::string& m) {
@@ -221,7 +221,7 @@ struct Online {
         break;
 #endif
       }
-      uint32_t ip = f.sin_addr.s_addr; if (n < 4 || b[0] != 'P' || b[1] != 'M' || b[2] != 5 || !(nearby(ip) || (target && ip == target))) continue;
+      uint32_t ip = f.sin_addr.s_addr; if (n < 4 || b[0] != 'P' || b[1] != 'M' || b[2] != 6 || !(nearby(ip) || (target && ip == target))) continue;
       if (b[3] == QUERY && !me) sendFrom(lanSock, ip, ntohs(f.sin_port), announce());
       else if (b[3] == ANNOUNCE && search && n > 12) {
         Found x; x.id = Session::r32(b + 4); x.at = {ip, (uint16_t)(b[8] | b[9] << 8)}; x.easy = b[10] & 1; x.speed = b[11] > 2 ? 1 : b[11]; x.seen = now; if (!x.at.port || !readNames(b + 12, n - 12, x.user, x.machine)) continue;
@@ -251,7 +251,7 @@ struct Online {
       o += 4 + ((len + 3) & ~3); }
   }
   void packet(Type t, const std::vector<uint8_t>& body) {
-    std::vector<uint8_t> b = {'P', 'M', 5, (uint8_t)t}; Session::w32(b, mine.secret); b.insert(b.end(), body.begin(), body.end());
+    std::vector<uint8_t> b = {'P', 'M', 6, (uint8_t)t}; Session::w32(b, mine.secret); b.insert(b.end(), body.begin(), body.end());
     if (got.ok()) sendTo(got, b.data(), b.size()); else for (int i = 0; i < 2; i++) if (i == 0 || !(peer[1] == peer[0])) sendTo(peer[i], b.data(), b.size());
   }
   uint32_t ms() const { return (uint32_t)(now * 1000) + 1; }
@@ -281,7 +281,7 @@ struct Online {
 #endif
       }
       if (n >= 20 && b[4] == 0x21 && b[5] == 0x12 && b[6] == 0xA4 && b[7] == 0x42) { readStun(b, n); continue; }
-      if (n < 8 || b[0] != 'P' || b[1] != 'M' || b[2] != 5 || state == LOST || Session::r32(b + 4) != mine.secret) continue;
+      if (n < 8 || b[0] != 'P' || b[1] != 'M' || b[2] != 6 || state == LOST || Session::r32(b + 4) != mine.secret) continue;
       Addr from{f.sin_addr.s_addr, ntohs(f.sin_port)};
       if (!me && state <= LINKING && nearby(from.ip) && ((b[3] == KNOCK && n == 10) || (b[3] == HELLO && state < LINKING))) { // un joueur du reseau local a choisi cette partie
         if (b[3] == KNOCK) { from.port = (uint16_t)(b[8] | b[9] << 8); if (!from.port) continue; } if (state < LINKING || !got.ok()) got = from; local = true; note.clear(); state = LINKING; nextSend = 0; if (b[3] == KNOCK) continue;

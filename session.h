@@ -17,6 +17,7 @@ struct Session {
   int hashFrame = -1, theirHashFrame = -1; uint32_t hashes[8] = {}, theirHash = 0; int hashAt[8];
   int remoteFrame = 0, overSince = -1, finalScore[2] = {}; double lead = 0, theirLead = 0; long rollbacks = 0;
 
+  int calls = 0; void pord() { if (!me) calls = 6; } // F10, chez l'hote : envoye avec ses directions
   Session(Game* game, int player) : g(game), me(player), saves(AHEAD + 4) { redo = 1 << 30; for (int& h : hashAt) h = -1; }
 
   static uint32_t digest(const Game::Save& s) { uint32_t h = 2166136261u; const uint8_t* p = s.m + offsetof(namco_t, main_ram); for (int i = 0; i < 0x400; i++) h = (h ^ p[i]) * 16777619u; p = s.m + offsetof(namco_t, video_ram); for (int i = 0; i < 0x400; i++) h = (h ^ p[i]) * 16777619u; return h; }
@@ -26,7 +27,8 @@ struct Session {
   bool step(uint8_t mine) {
     replay();
     if (frame - theirs > AHEAD) return false;
-    while (last < frame + delay) in[me][++last % RING] = mine;
+    while (last < frame + delay) in[me][++last % RING] = mine | (calls ? Pord::KEY : 0);
+    if (calls) calls--;
     simulate(); errY *= .82; errX *= .82; return true;
   }
   void simulate() {
@@ -40,9 +42,9 @@ struct Session {
   void replay() {
     if (redo < frame) {
       rollbacks++; namco_sound_t& snd = g->m->sound; static float buf[NAMCO_MAX_AUDIO_SAMPLES], split[3][NAMCO_MAX_AUDIO_SAMPLES]; int pos = snd.sample_pos; memcpy(buf, snd.sample_buffer, sizeof buf); memcpy(split, snd.split, sizeof split);
-      int to = frame; auto old = g->duo.s.shown[!me]; g->load(slot(redo)); frame = redo; bool was = g->silent; g->silent = true;
+      int to = frame; auto old = g->duo.s.shown[g->duo.entity(!me)]; g->load(slot(redo)); frame = redo; bool was = g->silent; g->silent = true;
       bool video = g->m->no_video; g->m->no_video = true; while (frame < to) simulate(); g->m->no_video = video;
-      auto& now = g->duo.s.shown[!me]; int dy = old.y - now.y, dx = old.x - now.x;
+      auto& now = g->duo.s.shown[g->duo.entity(!me)]; int dy = old.y - now.y, dx = old.x - now.x;
       if (dy || dx) { jumps++; double d = abs(dy) + abs(dx); if (d > worst && d < 40) worst = d; }
       if (!old.on || !now.on || abs(dy) > 40 || abs(dx) > 40) errY = errX = 0; else { errY += dy; errX += dx; }
       if (fabs(errY) + fabs(errX) > 40) errY = errX = 0;
@@ -75,7 +77,7 @@ struct Session {
     if (hf > theirHashFrame && hf % 60 == 0) { theirHashFrame = hf; theirHash = r32(p + 17); }
     for (int i = 0; i < n; i++) {
       int f = first + i; if (f != theirs + 1) continue; if (f > frame + 60) break;
-      uint8_t v = p[23 + i] & 15; in[!me][f % RING] = v; theirs = f; if (f < frame && used[f % RING] != v && f < redo) redo = f;
+      uint8_t v = p[23 + i] & (me ? 15 | Pord::KEY : 15); in[!me][f % RING] = v; theirs = f; if (f < frame && used[f % RING] != v && f < redo) redo = f;
     }
     return true;
   }

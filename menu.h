@@ -113,7 +113,7 @@ struct Menu {
   void pacman(int x, int y, uint32_t col = YELLOW, bool still = false) {
     static const int frame[4] = {0x2C, 0x2E, 0x2C, 0x30}; int code = still ? 0x2E : frame[(int)(t * 12) & 3], l = 0, r = 0;
     for (int j = 0; j < 16; j++) for (int i = 0; i < 8; i++) { l += spritePx(0x2C, i, j) != 0; r += spritePx(0x2C, 15 - i, j) != 0; }
-    for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) if (spritePx(code, r > l ? 15 - i : i, j)) px(x + i, y + j, col);
+    for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) if (spritePx(code, r > l ? 15 - i : i, j)) { px(x + i, y + j, col); int X = x + i, Y = y + j + lift; if (X >= 0 && X < 224 && Y >= 0 && Y < 288) actor[Y * 224 + X] = 1; }
   }
   void setName(const std::wstring& raw) {
     std::wstring s; for (wchar_t c : raw) if ((c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') || c == L'-' || c == L'.' || c == L' ') s += c; else if (c == L'_') s += L'-';
@@ -131,7 +131,7 @@ struct Menu {
     std::wstring w; for (size_t i = 0; i < u.size(); i++) { uint8_t c = u[i]; if (c >= 0xC0 && i + 1 < u.size()) w += (wchar_t)((c & 31) << 6 | (u[++i] & 63)); else w += (wchar_t)c; } return w;
   }
   void draw(uint32_t* out, const namco_t* sys, const Online& net) {
-    img = out; m = sys; std::fill(img, img + 224 * 288, 0u); zones.clear(); whole();
+    img = out; m = sys; std::fill(img, img + 224 * 288, 0u); std::fill(actor, actor + 224 * 288, 0); zones.clear(); whole();
     if (screen == MAIN) main(); else if (screen == CHOICE) choice(); else if (screen == LINK) link(net); else if (screen == COLOR) pick(net); else if (screen == RECORD) record(); else end(net);
   }
   // ---- lancement : le bonjour s'ecrit lettre par lettre, monte, puis les choix arrivent un par un.
@@ -169,10 +169,11 @@ struct Menu {
 
   // ---- bas du menu : la poursuite des intermedes, avec les sprites, couleurs et tailles de la borne.
   uint32_t colour(int attr, int p) const { int i = m->palette_cache[(attr << 2 | p) & 255]; uint32_t c = m->hw_colors[i & 31]; return (c & 255) << 16 | (c & 0xFF00) | (c >> 16 & 255); }
+  uint8_t actor[224 * 288] = {}; // points dessines par un personnage : ils gardent leur couleur en mode clair
   void sprite(int code, int attr, double fx, int y, bool flip = false) {
     int x = (int)std::lround(fx); if (x <= -16 || x >= 224) return; uint32_t keep = clear;
     for (int i = 0; i < 16; i++) { int X = x + i, edge = std::min(X, 223 - X); if (edge < 0) continue; uint32_t e = edge < 14 ? (uint32_t)(255 - edge * 18) << 24 : 0; clear = std::max(keep, e);
-      for (int j = 0; j < 16; j++) if (int p = spritePx(code, flip ? 15 - i : i, j)) if (uint32_t c = colour(attr, p)) px(X, y + j, attr < 8 && (c & 0xC0C0C0) == 0xC0C0C0 ? EYE : c); }
+      for (int j = 0; j < 16; j++) if (int p = spritePx(code, flip ? 15 - i : i, j)) if (uint32_t c = colour(attr, p)) { px(X, y + j, attr < 8 && (c & 0xC0C0C0) == 0xC0C0C0 ? EYE : c); int Y = y + j + lift; if (Y >= 0 && Y < 288) actor[Y * 224 + X] = 1; } }
     clear = keep;
   }
   void runner(double x, int y, bool left) { static const int f[4] = {0x30, 0x2E, 0x2C, 0x2E}; sprite(f[(int)std::floor(x / 2) & 3], 9, x, y, left); }
@@ -204,7 +205,7 @@ struct Menu {
     if (part(0)) {
       text(tr(L"DIFFICULTÉ:"), 4, 34, row == 0 ? WHITE : ORANGE);
       opt(tr(L"FACILE"), 4, 46, easy, 0); opt(tr(L"NORMALE"), after(tr(L"FACILE"), 4), 46, !easy, 1);
-      text(easy ? tr(L"VIE TOUS LES 5000 PTS") : tr(L"COMME SUR LA BORNE"), 4, 58, CYAN); if (row == 0) pacman(10, 42);
+      text(easy ? tr(L"VIE TOUS LES 7500 PTS") : tr(L"COMME SUR LA BORNE"), 4, 58, CYAN); if (row == 0) pacman(10, 42);
     }
     if (part(1)) {
       text(tr(L"VITESSE DE JEU:"), 4, 74, row == 1 ? WHITE : ORANGE);
@@ -346,7 +347,46 @@ struct Menu {
     whole();
   }
   // Petit texte par-dessus le jeu.
+  // Vies en reserve : a partir de 4, une seule icone suivie de X4, X5... L'icone est celle que la borne vient de dessiner en bas a gauche.
+  static constexpr int LIVES = 4; uint32_t icon[256] = {}; bool known = false;
+  bool lives(uint32_t* out, const namco_t* sys, int n) {
+    enum { X = 16, Y = 272, WIDE = 80 };          // cinq icones de 16 points
+    if (n < LIVES) { if (n > 0) { bool lit = false; for (int i = 0; i < 256; i++) lit |= (out[(Y + i / 16) * 224 + X + i % 16] & 0xFFFFFF) != 0; if (lit) { for (int i = 0; i < 256; i++) icon[i] = out[(Y + i / 16) * 224 + X + i % 16]; known = true; } } return false; }
+    if (!known) return false; for (int j = 0; j < 16; j++) { std::fill(out + (Y + j) * 224 + X, out + (Y + j) * 224 + X + WIDE, 0u); std::copy(icon + j * 16, icon + j * 16 + 16, out + (Y + j) * 224 + X); }
+    img = out; m = sys; whole(); int x = X + 20; for (wchar_t w : L"X" + std::to_wstring(n)) { glyph(w, x, Y + 4, WHITE); x += 8; } return true;
+  }
+  // Reprise apres une pause : un grand chiffre au milieu, avec un bord vide pour rester lisible. age : de 0 a 1 pendant ce chiffre.
+  void count(uint32_t* out, const namco_t* sys, int digit, float age, uint32_t c) {
+    img = out; m = sys; const int k = age < .10f ? 10 : age < .18f ? 9 : 8, x0 = 112 - 4 * k, y0 = 148 - 4 * k, edge = 3; uint32_t fade = age > .75f ? (uint32_t)(255 * std::min(1.f, (age - .75f) * 4)) << 24 : 0;
+    auto on = [&](int x, int y) { return x >= 0 && y >= 0 && x < 8 * k && y < 8 * k && tilePx('0' + digit, x / k, y / k) != 0; };
+    for (int y = -edge; y < 8 * k + edge; y++) for (int x = -edge; x < 8 * k + edge; x++) { uint32_t& o = out[(y0 + y) * 224 + x0 + x]; if (on(x, y)) { o = c | fade; continue; } bool near_ = false; for (int v = -edge; v <= edge && !near_; v++) for (int u = -edge; u <= edge; u++) if (on(x + u, y + v)) { near_ = true; break; } if (near_) o = 0; }
+  }
+  // ---- niveau Pord : l'animation d'annonce, t en images de la borne. mine : c'est ce joueur-ci qui dirige Pord. day : fonce les textes en mode clair.
+  void body(int code, uint32_t c, int x, int y) { for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) if (int p = spritePx(code, i, j)) if (uint32_t k = colour(1, p)) { if ((k & 0xFFFF) == 0) k = c; else if ((k & 0xC0C0C0) == 0xC0C0C0) k = EYE; px(x + i, y + j, k); } }
+  void pordIntro(uint32_t* out, const namco_t* sys, const Pord& p, const std::wstring& who, bool mine, bool day, uint32_t (*dark)(uint32_t)) {
+    img = out; m = sys; whole(); std::fill(out + 16 * 224, out + 272 * 224, 0u); const int t = p.t, step = t / 8 & 1, Y = 132;
+    auto ink = [&](uint32_t c) { return day ? dark(c) : c; }; auto ease = [](double k) { k = std::min(1., std::max(0., k)); return k * k * (3 - 2 * k); };
+    auto say = [&](const std::wstring& s, int cx, int y, uint32_t c) { const int w = 8 * (int)s.size(); int x = std::max(4, std::min(220 - w, cx - w / 2)); for (wchar_t q : s) { glyph(q, x, y, ink(c)); x += 8; } };
+    static const wchar_t* const names[4] = {L"BLINKY", L"PINKY", L"INKY", L"CLYDE"}; static const uint32_t team[4] = {0xFF0000, 0xFFB8FF, 0x00FFFF, 0xFFB852};
+    const bool turned = t >= Pord::COME; const double slide = ease((t - Pord::SLIDE) / 40.); int seat = 0;
+    for (int i = 0; i < 4; i++) {
+      const bool stays = p.keep >> i & 1; const int rank = seat; seat += stays; if (t < Pord::SHOW + i * Pord::EACH) continue;
+      if (!stays && (t >= Pord::GONE_ || (t >= Pord::LEAVE && t / 5 % 2))) continue;                       // il clignote, puis disparait
+      const double from = 28 + 56 * i, cx = stays ? from + (44 + 56 * rank - from) * slide : from;
+      body((turned ? 0x20 : 0x22) + step, team[i], (int)std::lround(cx) - 8, Y); say(names[i], (int)std::lround(cx), Y + 24, team[i]);
+    }
+    if (t < Pord::COME) return;
+    const double k = std::min(1., (t - Pord::COME) / (double)(Pord::HERE - Pord::COME)); const int cx = 172, x = (int)std::lround(240 + (cx - 240) * k), hop = t >= Pord::SAY && t < Pord::SAY + 24 ? (int)std::lround(5 * std::sin((t - Pord::SAY) * 3.14159 / 12) * ((t - Pord::SAY) < 12 ? 1 : -.6)) : 0;
+    body(0x24 + step, Pord::RGB, x - 8, Y - hop);
+    if (t >= Pord::HERE) say(L"PORD", cx, Y + 24, Pord::RGB);
+    if (t >= Pord::SAY && t < Pord::POINT) { std::wstring s = L"HEY, I'M PORD"; s.resize(std::min(s.size(), (size_t)((t - Pord::SAY) / 4))); const int x0 = 220 - 13 * 8; for (size_t i = 0; i < s.size(); i++) glyph(s[i], x0 + 8 * (int)i, Y - 22, ink(WHITE)); }
+    if (t < Pord::POINT) return;
+    const int bob = (int)std::lround(2.5 * std::sin((t - Pord::POINT) * .16)); static const int wide[12] = {2, 2, 2, 2, 2, 2, 7, 6, 5, 4, 3, 2};
+    for (int j = 0; j < 12; j++) for (int i = -wide[j]; i < wide[j]; i++) px(cx + i, Y - 17 + j + bob, ink(YELLOW));
+    say(who.substr(0, 26), cx, Y - 32, YELLOW);
+    if (t >= Pord::POINT + 45) centre(tr(mine ? L"ATTRAPE PAC-MAN !" : L"ÉCHAPPE À PORD !"), Y + 64, ink(WHITE));
+  }
   void overlay(uint32_t* out, const namco_t* sys, const std::wstring& s, int y, uint32_t c) {
-    img = out; m = sys; int w = 8 * (int)s.size() + 8, x = (224 - w) / 2; for (int j = -4; j < 11; j++) for (int i = 0; i < w; i++) px(x + i, y + j, 0); centre(s, y, c);
+    img = out; m = sys; whole(); int w = 8 * (int)s.size() + 8, x = (224 - w) / 2; for (int j = -4; j < 11; j++) for (int i = 0; i < w; i++) px(x + i, y + j, 0); centre(s, y, c);
   }
 };

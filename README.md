@@ -45,7 +45,7 @@ Les nouveautés de chaque version sont dans [CHANGELOG.md](CHANGELOG.md).
 - Fond en verre : opacité, flou, clair ou sombre, avec des réglages automatiques.
 - Six langues : français, anglais, allemand, portugais du Brésil, espagnol, italien.
 - Mode performance pour les PC modestes, et animations de la fenêtre désactivables.
-- Néon sur les murs et les bords, son 3D, réverbération calculée sur les murs du labyrinthe.
+- Néon sous le plateau, son 3D, réverbération calculée sur les murs du labyrinthe.
 
 Les codes du jeu en ligne contiennent l'adresse IP : ne les donner qu'à son ami, pas en public.
 
@@ -67,7 +67,7 @@ Avec MinGW-w64 64 bits : `build.bat` sous Windows (par exemple avec MSYS2), `bui
 | `window.h`, `glass.h`, `panel.h`, `ui.h` | fenêtre en verre, réglages, animations |
 | `update.h`, `version.h` | mises à jour et numéro de version |
 | `lang.h` | tous les textes, dans chaque langue |
-| `neon.h` | lumières du néon |
+| `neon.h`, `halo.h` | néon : ce qui le renforce, et la lumière sous le plateau |
 | `espace.h`, `terrain.h` | son 3D et acoustique des murs |
 | `bruits.h`, `sons.h` | sons du menu, tirés de ceux de la borne |
 | `roms.h`, `core.c`, `chips/` | lecture du zip et émulateur |

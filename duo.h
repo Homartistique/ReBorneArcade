@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include "pord.h"
 
 struct DuoState {
   static constexpr int N = 24;
@@ -13,12 +14,14 @@ struct DuoState {
   bool on = false, swapped = false, fresh = false;
   uint8_t beat = 0;                  // sons : quarts de pas restants, voir Duo::den
   struct Pop { uint8_t y, x, shape, color, left; } pop = {}; // points d'un fantome mange, affiches sans arreter le jeu
+  Pord pord;                         // niveau cache
   struct Shown { uint8_t y, x, shape; bool on; } shown[2] = {}; // sprites a afficher, avec le meme retard d'une image que la borne
 };
 
 struct Duo {
   DuoState s;
   namco_t* m = nullptr;
+  int spot[2][2] = {};                                 // ou chaque joueur vient d'etre dessine
   static constexpr uint8_t GREEN = 0x20, FIRST = 0x40; // marques des pixels du joueur 2 et du joueur 1
 
   // La borne fait avancer ses sons une fois par image. Quand le jeu tourne a 75 ou 125 %, on les fait avancer den quarts
@@ -49,7 +52,7 @@ struct Duo {
     // contact avec les fantomes : 171D et 1789 pour chacun
     put(0x1039, {0xCD,0x90,0x0F, 0,0,0});
     put(0x0F90, {0x32,0xE0,0x50, 0xCD,0x1D,0x17, 0xCD,0x89,0x17, 0x3A,0xA4,0x4D, 0xA7, 0xC0,
-                 0x32,0xE1,0x50, 0xCD,0x1D,0x17, 0xCD,0x89,0x17, 0x32,0xE2,0x50, 0xC9});
+                 0x32,0xE5,0x50, 0xCD,0x1D,0x17, 0xCD,0x89,0x17, 0x32,0xE6,0x50, 0xC9});
     // deplacement : 1806 pour chacun
     put(0x1044, {0xCD,0xB0,0x0F});
     put(0x0FB0, {0x32,0xE0,0x50, 0xCD,0x06,0x18, 0x32,0xE1,0x50, 0xCD,0x06,0x18, 0x32,0xE2,0x50, 0xC9});
@@ -66,7 +69,11 @@ struct Duo {
   }
 
   void swap() { const uint16_t* v = vars(); for (int i = 0; i < DuoState::N; i++) { uint8_t t = ram(v[i]); ram(v[i]) = s.other[i]; s.other[i] = t; } s.swapped = !s.swapped; }
-  void use(bool second) { if (s.swapped != second) swap(); m->in0 = (m->in0 & 0xF0) | stick(s.in[second]); }
+  void use(bool second) { if (s.swapped != second) swap(); m->in0 = (m->in0 & 0xF0) | stick(s.in[owner(second)]); }
+  // Niveau Pord : le premier passage est toujours Pac-Man, le deuxieme Pord, quel que soit le joueur qui les dirige.
+  bool pord() const { return s.pord.round(); }
+  int owner(int entity) const { return pord() ? (entity ? s.pord.who : !s.pord.who) : entity; }   // joueur qui dirige ce personnage
+  int entity(int player) const { return pord() ? player == s.pord.who : player; }                // personnage de ce joueur
   void mark() { s.before[0] = ram(0x4D08); s.before[1] = ram(0x4D09); }
 
   // Les deux Pac-Man se bloquent : un pas qui rapproche a moins de 12 pixels est annule.
@@ -81,22 +88,24 @@ struct Duo {
   void trap(int n) {
     if (n == 4) { int k = 0; if (!hush) { s.beat += 4; k = s.beat / den; s.beat %= den; } ram(0x4DF8) = (uint8_t)k; return; }
     if (!s.on) return;
+    if (pord() && n != 3) { hunt(n); return; }
     if (n == 0) { use(false); ram(0x4E09) = 0; if (s.fresh) refresh(); mark(); }
-    else if (n == 1) { collide(); use(true); ram(0x4E09) = 1; mark(); }
-    else if (n == 2) {
+    else if (n == 1 || n == 5) { collide(); use(true); ram(0x4E09) = 1; mark(); }
+    else if (n == 2 || n == 6) {
       collide(); ram(0x4E09) = 0;
       // un contact du joueur 2 : on laisse ses variables en place le temps de l'animation d'origine
       if (!ram(0x4DA4) && !ram(0x4DA5)) use(false);
       aim();
     } else if (n == 3) {
       s.swapped = false; ram(0x4E09) = 0;
-      place(0x94, 2, 0x00, 0x01); const uint16_t* v = vars(); uint8_t one[DuoState::N]; for (int i = 0; i < DuoState::N; i++) one[i] = ram(v[i]);
-      place(0x6C, 0, 0x00, 0xFF); for (int i = 0; i < DuoState::N; i++) { s.other[i] = ram(v[i]); ram(v[i]) = one[i]; }
+      const bool p = pord(); place(START, p ? 0x80 : 0x94, 2, 0x00, 0x01); const uint16_t* v = vars(); uint8_t one[DuoState::N]; for (int i = 0; i < DuoState::N; i++) one[i] = ram(v[i]);
+      if (p) place(HOME, 0x94, 2, 0x00, 0x01); else place(START, 0x6C, 0, 0x00, 0xFF); for (int i = 0; i < DuoState::N; i++) { s.other[i] = ram(v[i]); ram(v[i]) = one[i]; }
       s.fresh = true;
     }
   }
-  void place(int x, int dir, int vy, int vx) {
-    ram(0x4D08) = 0xC4; ram(0x4D09) = (uint8_t)x; ram(0x4D39) = ram(0x4D12) = 0x38; ram(0x4D3A) = ram(0x4D13) = (uint8_t)((x >> 3) + 0x1E);
+  static constexpr int START = 0xC4, HOME = 0x64; // rangee de depart des joueurs, et celle au-dessus de la maison
+  void place(int y, int x, int dir, int vy, int vx) {
+    ram(0x4D08) = (uint8_t)y; ram(0x4D09) = (uint8_t)x; ram(0x4D39) = ram(0x4D12) = (uint8_t)((y >> 3) + 0x20); ram(0x4D3A) = ram(0x4D13) = (uint8_t)((x >> 3) + 0x1E);
     ram(0x4D1C) = ram(0x4D26) = (uint8_t)vy; ram(0x4D1D) = ram(0x4D27) = (uint8_t)vx; ram(0x4D30) = ram(0x4D3C) = (uint8_t)dir;
   }
   // Les vitesses du niveau sont chargees apres le placement : le joueur 2 les recopie au premier pas.
@@ -105,7 +114,7 @@ struct Duo {
   // Chaque fantome poursuit le Pac-Man le plus proche de lui.
   void aim() {
     if (!s.on) return;
-    bool playing = ram(0x4E04) < 0x1E;
+    bool playing = ram(0x4E04) < 0x1E && !pord();
     for (int g = 0; g < 4; g++) {
       int y = ram(0x4D0A + 2 * g), x = ram(0x4D0B + 2 * g), t = 0x4DE0 + 4 * g;
       int here = abs(y - ram(0x4D39)) + abs(x - ram(0x4D3A)), there = abs(y - s.other[2]) + abs(x - s.other[3]);
@@ -113,6 +122,49 @@ struct Duo {
       ram(t) = o ? s.other[2] : ram(0x4D39); ram(t + 1) = o ? s.other[3] : ram(0x4D3A);
       ram(t + 2) = o ? s.other[6] : ram(0x4D1C); ram(t + 3) = o ? s.other[7] : ram(0x4D1D);
     }
+  }
+
+  // ---- niveau Pord
+  uint8_t under[9] = {}, bonus = 0, still[DuoState::N] = {}; int cells[9] = {}, covered = 0; // ce que Pord ne doit pas manger, le temps d'un pas
+  void cover() {
+    const int y = s.swapped ? ram(0x4D39) : s.other[2], x = s.swapped ? ram(0x4D3A) : s.other[3]; covered = 0;
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { const int a = (x + i - 0x20) * 32 + y + j - 0x20 + 0x40; if (a < 0x40 || a >= 0x3C0) continue; uint8_t& c = m->video_ram[a]; if (c == 0x10 || c == 0x14) { cells[covered] = a; under[covered++] = c; c = 0x40; } }
+    bonus = ram(0x4DD4); ram(0x4DD4) = 0;
+  }
+  void uncover() { while (covered) { covered--; m->video_ram[cells[covered]] = under[covered]; } ram(0x4DD4) = bonus; }
+  void hunt(int n) {
+    Pord& p = s.pord; const uint16_t* v = vars();
+    if (n == 0) { use(false); ram(0x4E09) = (uint8_t)owner(0); if (s.fresh) refresh(); banish(); }
+    else if (n == 1) { // Pord marche : a mi-vitesse quand il a peur, pas du tout quand il vient d'etre mange
+      use(true); cover(); p.half ^= 1; for (int i = 0; i < DuoState::N; i++) still[i] = ram(v[i]);
+    } else if (n == 2) {
+      if (p.away || (p.scared && p.half)) for (int i = 0; i < DuoState::N; i++) ram(v[i]) = still[i];
+      uncover(); use(false); ram(0x4E09) = 0; aim(); banish();
+    } else if (n == 6) { ram(0x4E09) = 0; meet(); }
+  }
+  // Les deux fantomes partis : hors de l'ecran, comptes comme deja dehors pour ne pas retenir les autres dans la maison.
+  void banish() {
+    if (!pord() || ram(0x4E04) != 3) return;
+    for (int g = 0; g < 4; g++) if (!(s.pord.keep >> g & 1)) {
+      ram(0x4D00 + 2 * g) = ram(0x4D01 + 2 * g) = 0; ram(0x4DA0 + g) = 1; ram(0x4DAC + g) = 0;
+      for (int a : {0x4D0A, 0x4D31}) { ram(a + 2 * g) = 0x2F; ram(a + 1 + 2 * g) = 0x2E; }
+    }
+  }
+  void meet() {
+    Pord& p = s.pord; const uint16_t left = (uint16_t)(ram(0x4DCB) | ram(0x4DCC) << 8);
+    if (!ram(0x4DA6)) p.scared = 0; else if (left > p.fear && !p.away) p.scared = 1;
+    p.fear = ram(0x4DA6) ? left : 0;
+    if (p.away || ram(0x4DA4) || ram(0x4DA5)) return;
+    const bool same = ram(0x4D39) == s.other[2] && ram(0x4D3A) == s.other[3], close = abs(ram(0x4D08) - s.other[0]) < 5 && abs(ram(0x4D09) - s.other[1]) < 5;
+    if (!same && !close) return;
+    if (!p.scared) { ram(0x4DA4) = ram(0x4DA5) = 1; return; }     // comme un contact d'origine : la borne joue la mort de Pac-Man
+    p.scared = 0; p.away = Pord::AWAY; ram(0x4EBC) |= 8; use(true); place(HOME, 0x94, 2, 0x00, 0x01); use(false); // mange : il repart au-dessus de la maison
+  }
+  void drawPord(int y, int x) {
+    const Pord& p = s.pord; const int dir = s.swapped ? ram(0x4D30) : s.other[10], step = ram(0x4DC0) & 1; const uint8_t X = (uint8_t)(x + 7), Y = (uint8_t)(8 - y);
+    if (p.away) { if (p.away > 60 || p.away & 4) namco_draw_sprite(m, X, Y, (uint8_t)((0x20 + 2 * (dir & 3)) << 2), 0x19, 0); }
+    else if (p.scared) namco_draw_sprite(m, X, Y, (uint8_t)((0x1C + step) << 2), p.fear < 0x100 && p.fear & 0x20 ? 0x12 : 0x11, 0);
+    else namco_draw_sprite(m, X, Y, (uint8_t)((0x20 + 2 * (dir & 3) + step) << 2), 1, GREEN);
   }
 
   // Choix du sprite, comme la ROM (168C a 171C) : dir 0 droite, 1 bas, 2 gauche, 3 haut. Bits 0-1 : retournements.
@@ -145,8 +197,9 @@ struct Duo {
   }
   // remote : joueur distant, decale de (dy, dx) pour lisser les corrections du reseau
   void draw(int remote = -1, int dy = 0, int dx = 0) {
-    if (!s.on) return;
+    if (!s.on || s.pord.stage == Pord::INTRO) return;
+    if (remote >= 0) remote = entity(remote);
     if (s.pop.left) namco_draw_sprite(m, (uint8_t)(s.pop.x + 7), (uint8_t)(8 - s.pop.y), s.pop.shape, s.pop.color, 0);
-    for (int p = 1; p >= 0; p--) if (s.shown[p].on) { auto& h = s.shown[p]; int y = h.y + (p == remote ? dy : 0), x = h.x + (p == remote ? dx : 0); namco_draw_sprite(m, (uint8_t)(x + 7), (uint8_t)(8 - y), h.shape, 9, p ? GREEN : FIRST); }
+    for (int p = 1; p >= 0; p--) if (s.shown[p].on) { auto& h = s.shown[p]; int y = h.y + (p == remote ? dy : 0), x = h.x + (p == remote ? dx : 0); if (p && pord()) drawPord(y, x); else namco_draw_sprite(m, (uint8_t)(x + 7), (uint8_t)(8 - y), h.shape, 9, p ? GREEN : FIRST); spot[p][0] = x; spot[p][1] = y; }
   }
 };

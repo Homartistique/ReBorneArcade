@@ -10,6 +10,25 @@ The game now speaks six languages: French, English, German, Brazilian Portuguese
 - Plus léger quand quelque chose bouge derrière la fenêtre, sur les écrans à plus de 60 Hz.
 - L'onglet des réglages se réduit pour tenir en entier dans une petite fenêtre.
 
+### Image
+- Nouveau néon : la lumière passe sous le plateau et garde la couleur des murs, sans éblouir. Une petite lueur suit chaque joueur.
+- Pac-Man, les joueurs et les fantômes laissent derrière eux une traînée de lumière qui s'efface en douceur.
+- Les murs changent de couleur à chaque niveau. Le premier reste bleu, comme sur la borne.
+- En clair, les personnages, les fruits et les points gardent les couleurs de la borne.
+- Le flou va jusqu'au bord de la fenêtre, et un même pourcentage donne le même flou, en automatique ou à la main.
+- Difficulté Facile : une vie tous les 7500 points, au lieu de 5000.
+- À partir de 4 vies en réserve : une icône et le nombre, au lieu d'une rangée d'icônes.
+- À deux en même temps, « PLAYER ONE » ne s'affiche plus au départ.
+
+### Confort
+- Après une pause : 3, 2, 1 avant de reprendre, avec un son.
+- Double-clic en haut de la fenêtre : plein écran, puis retour.
+- Mode performance : néon coupé et son normal, réglages grisés.
+
+### En ligne
+- Les deux joueurs doivent avoir la version 1.2.0.
+- Hôte d'une partie en ligne ? Appuie sur F10, pour voir. Host of an online game? Try pressing F10.
+
 ## 1.1.0 (27 décembre 2026)
 Le jeu est beaucoup plus léger.
 

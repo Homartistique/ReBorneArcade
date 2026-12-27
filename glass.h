@@ -63,8 +63,8 @@ struct Glass {
     spread(h, 32, [&](int from, int to) { for (int y = from; y < to; y++) {
       const P* p = &px[(size_t)y * w]; uint32_t* o = &out[(size_t)y * w]; row(ox, oy + y, w, o);
       for (int x = 0; x < w; x++, p++) if (p->sharp | p->rim | (p->a ^ 255)) {
-        int X = (x + ox) * 16 + p->dx, Y = (y + oy) * 16 + p->dy; uint32_t e = mix(half, hw, hh, X * 8 - 64, Y * 8 - 64), c = lerp(mix(soft, qw, qh, X * 4 - 96, Y * 4 - 96), e, std::max<int>(p->sharp, clear));
-        uint32_t v = 0xFF000000 | tone(c, p->sharp, p->rim); o[x] = p->a == 255 ? v : mul(v, p->a);
+        int X = (x + ox) * 16 + p->dx, Y = (y + oy) * 16 + p->dy; uint32_t e = mix(half, hw, hh, X * 8 - 64, Y * 8 - 64), c = lerp(mix(soft, qw, qh, X * 4 - 96, Y * 4 - 96), e, clear);
+        uint32_t v = 0xFF000000 | tone(c, 0, p->rim); o[x] = p->a == 255 ? v : mul(v, p->a);
       }
     } });
   }

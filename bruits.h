@@ -57,12 +57,23 @@ struct Bruits {
     }
     std::vector<int16_t> r(s.size()); for (size_t i = 0; i < s.size(); i++) r[i] = (int16_t)(s[i] / top * loud * 32767); return r;
   }
+  // Une note simple qui s'eteint, dans l'unite de la puce.
+  static Notes note(double hz, int frames, int wave) { Notes n; for (int i = 0; i < frames; i++) { Tick t{}; t.freq[0] = (uint32_t)(hz * 1048576 / 96000); t.vol[0] = (uint8_t)std::lround(13. * (frames - i) / frames); t.wave[0] = (uint8_t)wave; n.push_back(t); } return n; }
+  // Petite salle : quatre boucles amorties et deux diffuseurs, un peu differents a gauche et a droite. wet : part de la salle.
+  static std::vector<int16_t> hall(const std::vector<int16_t>& in, float wet, float tail) {
+    size_t n = in.size() / 2, all = n + (size_t)(44100 * tail); std::vector<float> o(all * 2); float top = 1e-6f, crest = 0; for (int16_t v : in) crest = std::max(crest, std::fabs((float)v));
+    for (int e = 0; e < 2; e++) { std::vector<float> sum(all); for (int len : {1116, 1277, 1422, 1617}) { len += e * 23; std::vector<float> b(len); float lp = 0, g = std::pow(10.f, -3.f * len / 44100 / tail); for (size_t i = 0; i < all; i++) { float& c = b[i % len]; lp += (c - lp) * .45f; sum[i] += c; c = (i < n ? in[i * 2 + e] : 0) + lp * g; } }
+      for (int len : {556, 225}) { len += e * 23; std::vector<float> b(len); for (auto& v : sum) { size_t i = &v - sum.data(); float& c = b[i % len]; float x = v + c * .5f, y = c - x * .5f; c = x; v = y; } }
+      for (size_t i = 0; i < all; i++) { float end = std::min(1.f, (all - i) / 4000.f), v = ((i < n ? in[i * 2 + e] : 0) + sum[i] * .25f * wet) * end; o[i * 2 + e] = v; top = std::max(top, std::fabs(v)); } }
+    std::vector<int16_t> r(o.size()); for (size_t i = 0; i < o.size(); i++) r[i] = (int16_t)(o[i] / top * crest); return r;
+  }
   static Notes back(Notes n) { std::reverse(n.begin(), n.end()); return n; }
   static Notes cut(Notes n, size_t first, size_t count) { if (first >= n.size()) return {}; n.erase(n.begin(), n.begin() + first); if (n.size() > count) n.resize(count); return n; }
   static Notes join(Notes a, const Notes& b) { a.insert(a.end(), b.begin(), b.end()); return a; }
 
   // Remplace les sons fabriques ; si la ROM ne repond pas comme prevu, ils restent.
   void fill(Sounds& s, const uint8_t* rom) {
+    s.pcm[Sounds::TICK] = hall(render(rom, note(440, 9, 0), 1, 1, .55, .34), .9f, .55f); s.pcm[Sounds::GO] = hall(render(rom, join(note(660, 4, 0), note(880, 14, 0)), 1, 1, .5, .36), .9f, .9f); // compte a rebours, puis reprise
     Notes wa = listen(EFFECT, 1), ka = listen(EFFECT, 2), fruit = listen(EFFECT, 4), ghost = listen(EFFECT, 8), end = listen(EFFECT, 0x20), life = listen(LIFE, 1), coin = listen(LIFE, 2);
     auto put = [&](std::vector<int16_t>& to, const Notes& n, double pace, double pitch, double soft, double loud, bool echo = false) { if (n.size() > 2 && n.size() < 125) to = render(rom, n, pace, pitch, soft, loud, echo); };
     put(s.pcm[Sounds::MOVE], wa, .8, 1, .75, .20); put(s.other, ka, .8, 1, .75, .20);

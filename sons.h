@@ -7,8 +7,8 @@
 #include <vector>
 
 struct Sounds {
-  enum Id { MOVE, CHANGE, OK, BACK, ERR, PLAYER, LINKED, COUNT };
-  static const wchar_t* file(int i) { static const wchar_t* const n[COUNT] = {L"deplacer", L"changer", L"valider", L"retour", L"erreur", L"joueur", L"connecte"}; return n[i]; }
+  enum Id { MOVE, CHANGE, OK, BACK, ERR, PLAYER, LINKED, TICK, GO, COUNT };
+  static const wchar_t* file(int i) { static const wchar_t* const n[COUNT] = {L"deplacer", L"changer", L"valider", L"retour", L"erreur", L"joueur", L"connecte", L"compte", L"reprise"}; return n[i]; }
   std::vector<int16_t> pcm[COUNT];                 // stereo, 44100 Hz
   std::vector<int16_t> other;                      // deplacer, une fois sur deux : le jeu alterne lui aussi deux bruits de pastille
 

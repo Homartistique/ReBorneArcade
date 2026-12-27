@@ -24,7 +24,7 @@ int main(int c,char**v){FILE*f=fopen(v[1],"rb");if(!f)return 1;Bytes z(200000);z
  G.load(*G.pristine);G.start(1,false);for(int i=0;i<400&&G.ram(0x4E04)!=3;i++)namco_exec(M,16500);
  int forced=0,wrong=0,inWall=0,seen=0;unsigned rnd=7;int before[6]={};int ghosts=0,fruits=0,levels=0,charges=0,deaths=0,st=-1,eat=0,fx=0,die=0,score=0;static uint32_t img[224*288];
  int walls=0;for(int y=2;y<34;y++){for(int x=0;x<28;x++){bool w=Neon::wall(M,x,y);walls+=w;putchar(w?'#':'.');}puts("");}
- for(int i=0;i<40000;i++){static Neon N;N.power=2;size_t L0=N.lights.size(),K0=N.rims.size();
+ for(int i=0;i<40000;i++){static Neon N;N.power=2;size_t L0=N.lights.size();
   if(i%7==0){rnd=rnd*1103515245+12345;namco_input_clear(M,~0u);uint32_t dir[4]={NAMCO_INPUT_P1_UP,NAMCO_INPUT_P1_DOWN,NAMCO_INPUT_P1_LEFT,NAMCO_INPUT_P1_RIGHT};namco_input_set(M,dir[rnd>>16&3]);}
   G.ram(0x4E14)=3;if(i%9000==4000)G.ram(0x4E0E)=0x45;if(i%9000==8000)G.ram(0x4E0E)=0xF3;
   int T=i%1500;bool play=G.ram(0x4E04)==3&&!G.ram(0x4DA5);if(play&&T==600){G.ram(0x4DA6)=1;for(int k=0;k<4;k++)G.ram(0x4DA7+k)=1;G.ram(0x4DCB)=0x68;G.ram(0x4DCC)=1;G.ram(0x4DD0)=0;}
@@ -35,5 +35,5 @@ int main(int c,char**v){FILE*f=fopen(v[1],"rb");if(!f)return 1;Bytes z(200000);z
   if(s==3&&!d)for(int k=0;k<5;k++){int y=G.ram(k<4?0x4D00+2*k:0x4D08),x=G.ram(k<4?0x4D01+2*k:0x4D09);int c=(int)(Neon::X(x))/8,r=(int)(Neon::Y(y))/8;seen++;if(Neon::wall(M,c,r)&&!(c>=10&&c<18&&r>=15&&r<20)){if(inWall++<5)printf("mur ? perso %d en %d,%d (memoire y %d x %d)\n",k,c,r,y,x);}}
   if(N.lights.size()>L0&&N.lights[L0].rgb==0x3A78FF){ghosts++;if(q<=score&&ghosts<9)printf("eclair fantome, serie %d, points %d puis %d\n",G.ram(0x4DD0),score,q);if(d)wrong++;}if(N.lights.size()>L0&&N.lights.back().rgb==N.accent)charges++;
   if((f&4)&&!(fx&4)){fruits++;printf("bruit fruit : +%d points, pac en %d,%d\n",q-score,G.ram(0x4D09),G.ram(0x4D08));}if(d&&!die)deaths++;if(s!=st&&s==0x0C)levels++;
-  if(i%50==0){for(auto&p:img)p=0x2121FF;N.tint(img,M);}st=s;eat=e;fx=f;die=d;score=q;}
+  if(i%50==0){for(auto&p:img)p=0x2121FF;N.tint(img);}st=s;eat=e;fx=f;die=d;score=q;}
  printf("cases : maison %02x, dehors %02x, ligne 2 %02x ; provoques %d, eclairs a tort %d\n",M->video_ram[0x40+(27-13)*32+15],M->video_ram[0x40+(27-1)*32+9],M->video_ram[0x40+(27-13)*32],forced,wrong);printf("murs %d cases ; fantomes %d, fruits %d, niveaux %d, pastilles %d, morts %d ; dans un mur %d / %d\n",walls,ghosts,fruits,levels,charges,deaths,inWall,seen);return inWall!=0;}

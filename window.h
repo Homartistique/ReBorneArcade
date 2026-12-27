@@ -19,7 +19,8 @@ struct Surface {
   void show(HWND h, const std::vector<RECT>& part) { HDC d = GetDC(h); for (auto& r : part) BitBlt(d, r.left, r.top, r.right - r.left, r.bottom - r.top, dc, r.left, r.top, SRCCOPY); ReleaseDC(h, d); GdiFlush(); }
 };
 #include "neon.h"
-struct Picture { const uint32_t *game, *strip; int stripW; const uint32_t* ask = nullptr; Neon* fx = nullptr; };   // game : 224x288, noir = transparent, octet haut = transparence ; strip : texte de 8 points de haut
+#include "trail.h"
+struct Picture { const uint32_t *game = nullptr, *strip = nullptr; int stripW = 0; const uint32_t* ask = nullptr; Neon* fx = nullptr; struct Aura { float x = 0, y = 0; uint32_t rgb = 0; float power = 0; bool operator==(const Aura& o) const { return x == o.x && y == o.y && rgb == o.rgb && power == o.power; } } aura[2]; int auras = 0; const Trail* trails = nullptr; };   // trails : TRAILS rubans, ou rien   // game : 224x288, noir = transparent, octet haut = transparence ; strip : texte de 8 points de haut
 
 struct View {
   HWND h = 0; float s = 1, day = 0, veil = .5f, blur = .5f; volatile float behind = 0, busy_ = 0; int w = 0, ht = 0; bool live = true, shy = true, still = false, full = false, check = false; int checked = 0, wrong = 0; // live : le verre suit ce qui bouge derriere ; shy : absent des captures ; still : pas d'animation de fenetre
@@ -75,13 +76,13 @@ struct View {
     // On ne redessine que ce qui change : rien, quelques cases du jeu, ou tout.
     int k, x, y; area(k, x, y); uint64_t light = p.fx ? p.fx->key() : 0, look = ui.key(); auto mix = [&](uint64_t v) { look = (look ^ v) * 1099511628211ull; }; mix((uint64_t)(day * 1000)); mix(ui.set.quick); if (p.strip) for (int j = 0; j < 8; j++) for (int i = 0; i < p.stripW; i++) mix(p.strip[j * 224 + i]); if (p.ask) for (int i = 0; i < 224 * 288; i++) if (p.ask[i]) mix(p.ask[i] + (uint64_t)i * 4294967296ull);
     dirty.clear(); int tiles = 0; bool same = drawn && look == looked && w == bw && ht == bh; since += dt; const bool lately = light != lit || serial != based; if (lately && since >= .0155f) same = false; // le verre et la lumiere, les plus lourds, se refont 60 fois par seconde au plus
-    if (same) tiles = changes(p.game, k, x, y);
+    if (same) { tiles = changes(p.game, k, x, y); tiles += moved(p, k, x, y); }
     for (auto& r : dirty) if (r.top < px(62) && r.right > w - px(175)) tiles = 9999; // sous la barre de boutons : tout redessiner
     if (same && !tiles) return; last = p; const bool open = ui.open.v > 0 || p.ask || ui.ask.v > 0;
     if (same && open) { idle += dt; if (idle < .045f) return; } idle = 0; // sous l'onglet ouvert, l'image du jeu suffit a 20 par seconde
     if (!same || open || tiles > 400) { { Perf::Span q(P_, Perf::COMPOSE); compose(p); } lit = light; looked = look; since = 0; Perf::Span q(P_, Perf::SHOW); main.show(h); }
     else { { Perf::Span q(P_, Perf::PART); for (auto& r : dirty) patch(p, r, k, x, y); } Perf::Span q(P_, Perf::SHOW); main.show(h, dirty); }
-    std::copy(p.game, p.game + 224 * 288, shown);
+    std::copy(p.game, p.game + 224 * 288, shown); std::copy(p.aura, p.aura + 2, lit_); lits = p.auras; for (int i = 0; i < TRAILS; i++) left[i] = p.trails ? p.trails[i] : Trail();
     if (check) { uint64_t l = lit, o = looked; std::vector<uint32_t> a(main.c.p, main.c.p + (size_t)w * ht); LONG had = based; if (serial == had && !lately) { compose(p); if (based == had) { checked++; if (memcmp(a.data(), main.c.p, a.size() * 4)) wrong++; } } lit = l; looked = o; } // essai : le dessin par morceaux doit donner exactement l'image complete
   }
   LRESULT hit(int sx, int sy) const { POINT p{sx, sy}; ScreenToClient(h, &p); int k, x, y; area(k, x, y); if (full || ui.asking() || ui.at(p.x, p.y) || pulled(p.x, p.y)) return HTCLIENT; return p.x >= x && p.y >= y && p.x < x + 224 * k && p.y < y + 288 * k ? HTCLIENT : HTCAPTION; }
@@ -104,6 +105,7 @@ struct View {
   // Reduire et rouvrir : vrai si l'animation s'en charge.
   bool minimize() { if (still && !busy()) return false; if (busy() || IsIconic(h) || !main.c.p) return busy(); compose(last); suck(false); return true; }
   bool restore() { drawn = false; if (still || !IsIconic(h) || busy() || !main.c.p) return false; suck(true); return true; }
+  bool top(int y) const { return y >= 0 && y < bar(); }
   void button() { SetEvent(seek); }
   void again() { refresh = true; SetEvent(wake); } // reprendre une photo du bureau, quand le verre ne le suit pas
 
@@ -117,8 +119,35 @@ private:
       for (auto& o : open) if (o.right > o.left) dirty.push_back(o); open.swap(next); }
     for (auto& o : open) dirty.push_back(o); for (auto& o : dirty) o = {std::max<LONG>(0, o.left - m), std::max<LONG>(std::min<LONG>(o.top, px(54)), o.top - m), std::min<LONG>(w, o.right + m), std::min<LONG>(ht, o.bottom + m)}; return n;
   }
+  // Lueur des joueurs : un disque doux de RAY points de rayon, pose sur le verre juste avant le plateau. Seule sa place est redessinee quand il avance.
+  static constexpr int RAY = 15, TRAILS = 6; Trail left[TRAILS]; std::vector<uint8_t> ribbon; Picture::Aura lit_[2] = {}; int lits = 0;
+  RECT ring(const Picture::Aura& a, int k, int x, int y) const { int X = x + (int)std::lround(a.x * k), Y = y + (int)std::lround(a.y * k), R = RAY * k; return {std::max(0, X - R), std::max(0, Y - R), std::min(w, X + R), std::min(ht, Y + R)}; }
+  int moved(const Picture& p, int k, int x, int y) {
+    int n = 0; for (int i = 0; i < TRAILS; i++) { const Trail none, &t = p.trails ? p.trails[i] : none; if (t == left[i]) continue; RECT a = path(t, k, x, y), b = path(left[i], k, x, y), u; if (UnionRect(&u, &a, &b)) { dirty.push_back(u); n = 1; } }
+    if (p.auras == lits && std::equal(p.aura, p.aura + p.auras, lit_)) return n;
+    for (int i = 0; i < std::max(p.auras, lits); i++) { RECT a = i < lits ? ring(lit_[i], k, x, y) : ring(p.aura[i], k, x, y), b = i < p.auras ? ring(p.aura[i], k, x, y) : a, u; if (i < lits && i < p.auras && !IntersectRect(&u, &a, &b)) { dirty.push_back(a); dirty.push_back(b); } else { UnionRect(&u, &a, &b); dirty.push_back(u); } }
+    return 1;
+  }
+  // Place d'une trainee, en points de la borne, puis en points de la fenetre.
+  static bool box(const Trail& t, RECT& q) {
+    if (!t.n) return false; q = {1 << 20, 1 << 20, -(1 << 20), -(1 << 20)}; auto grow = [&](int x, int y) { q.left = std::min<LONG>(q.left, x - Trail::EDGE); q.top = std::min<LONG>(q.top, y - Trail::EDGE); q.right = std::max<LONG>(q.right, x + Trail::EDGE); q.bottom = std::max<LONG>(q.bottom, y + Trail::EDGE); };
+    for (int i = 0; i < t.n; i++) grow(t.spot[i].x, t.spot[i].y); return true;
+  }
+  RECT path(const Trail& t, int k, int x, int y) const { RECT q, all{0, 0, w, ht}, z; if (!box(t, q)) return {}; q = {x + q.left * k, y + q.top * k, x + q.right * k, y + q.bottom * k}; return IntersectRect(&z, &q, &all) ? z : RECT{}; }
+  void trail(Canvas& c, const Trail& t, int k, int x, int y, const RECT& r) {
+    RECT g; if (!box(t, g)) return; const int W = g.right - g.left, H = g.bottom - g.top; ribbon.assign((size_t)W * H, 0); t.paint(ribbon.data(), g.left, g.top, W, H);
+    for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) if (int f = ribbon[(size_t)j * W + i]) {
+      const int X = x + (g.left + i) * k, Y = y + (g.top + j) * k, X0 = std::max<int>(r.left, X), X1 = std::min<int>(r.right, X + k), Y0 = std::max<int>(r.top, Y), Y1 = std::min<int>(r.bottom, Y + k);
+      for (int v = Y0; v < Y1; v++) for (int u = X0; u < X1; u++) { uint32_t& o = c.p[(size_t)v * c.w + u]; o = Canvas::over(o, t.rgb, f / 255.f); } }
+  }
+  void aura(Canvas& c, const Picture& p, int k, int x, int y, const RECT& r) {
+    if (p.trails) for (int i = 0; i < TRAILS; i++) if (p.trails[i].n) trail(c, p.trails[i], k, x, y, r);
+    for (int i = 0; i < p.auras; i++) { const auto& a = p.aura[i]; RECT q = ring(a, k, x, y), z; if (!IntersectRect(&z, &q, &r)) continue; const int X0 = x + (int)std::lround(a.x * k), Y0 = y + (int)std::lround(a.y * k);
+      int fall[256]; for (int j = 0; j < 256; j++) { float d = std::sqrt(j / 256.f), e = 1 - d; fall[j] = (int)(256 * a.power * e * e * (1 + 2 * d)); } const float to = 256.f / ((float)RAY * k * RAY * k); const int R = a.rgb >> 16 & 255, G = a.rgb >> 8 & 255, B = a.rgb & 255;
+      for (int Y = z.top; Y < z.bottom; Y++) { uint32_t* o = c.p + (size_t)Y * c.w; for (int X = z.left; X < z.right; X++) { int j = (int)(((X - X0) * (X - X0) + (Y - Y0) * (Y - Y0)) * to); if (j > 255) continue; int f = fall[j], g = 256 - f; uint32_t v = o[X]; o[X] = 0xFF000000 | ((v >> 16 & 255) * g + R * f) >> 8 << 16 | ((v >> 8 & 255) * g + G * f) >> 8 << 8 | ((v & 255) * g + B * f) >> 8; } } }
+  }
   void patch(const Picture& p, const RECT& r, int k, int x, int y) {
-    Canvas& c = main.c; for (int j = r.top; j < r.bottom; j++) memcpy(c.p + (size_t)j * w + r.left, &base[(size_t)j * w + r.left], (size_t)(r.right - r.left) * 4); shadow(c, p.game, x, y, k, &r); board(c, p.game, x, y, k, r);
+    Canvas& c = main.c; for (int j = r.top; j < r.bottom; j++) memcpy(c.p + (size_t)j * w + r.left, &base[(size_t)j * w + r.left], (size_t)(r.right - r.left) * 4); aura(c, p, k, x, y, r); shadow(c, p.game, x, y, k, &r); board(c, p.game, x, y, k, r);
   }
   // L'image du jeu, agrandie d'un nombre entier : chaque point allume devient un carre.
   void board(Canvas& c, const uint32_t* a, int x, int y, int k, const RECT& r) {
@@ -152,18 +181,18 @@ private:
     for (int j = j0; j < j1; j++) for (int i = i0; i < i1; i++) if (uint32_t v = a[j * 224 + i]; v & 0xFFFFFF) { int X0 = std::max(0, x + i * k - ox), X1 = std::min(W, x + i * k + k - ox); if (X1 > X0) for (int q = std::max(0, y + j * k - oy); q < std::min(H, y + j * k + k - oy); q++) memset(&mask[(size_t)q * W + X0], 255 - (v >> 24), X1 - X0); }
     auto pass = [&](const std::vector<uint8_t>& s, std::vector<uint8_t>& d, int st, int n, int o, int lines) { for (int l = 0; l < lines; l++) { int sum = 0; const uint8_t* p = &s[(size_t)l * o]; uint8_t* q = &d[(size_t)l * o]; for (int i = 0; i <= r && i < n; i++) sum += p[(size_t)i * st]; for (int i = 0; i < n; i++) { q[(size_t)i * st] = (uint8_t)(sum / (2 * r + 1)); if (i + r + 1 < n) sum += p[(size_t)(i + r + 1) * st]; if (i - r >= 0) sum -= p[(size_t)(i - r) * st]; } } };
     pass(mask, mask2, 1, W, W, H); pass(mask2, mask, W, H, 1, W);
-    for (int Y = z.top; Y < z.bottom; Y++) { const uint8_t* q = &mask[(size_t)(Y - z.top + r) * W + r]; uint32_t* o = c.p + (size_t)Y * c.w; for (int X = z.left; X < z.right; X++) if (uint8_t v = q[X - z.left]) o[X] = Canvas::over(o[X], 0x1A1838, v / 255.f * .30f * day); }
+    for (int Y = z.top; Y < z.bottom; Y++) { const uint8_t* q = &mask[(size_t)(Y - z.top + r) * W + r]; uint32_t* o = c.p + (size_t)Y * c.w; for (int X = z.left; X < z.right; X++) if (uint8_t v = q[X - z.left]) o[X] = Canvas::over(o[X], 0x1A1838, v / 255.f * .46f * day); }
   }
   void words(Canvas& c, const Picture& p, int x, int y, int k) { if (p.strip) { int q = std::max(std::min(2, k), k - 1); blit(c, p.strip, p.stripW, 8, 224, (float)(x + px(26)), y + 32 * s - 4 * q, (float)q); } }
   // Le verre et la lumiere, gardes d'une image a l'autre ; puis, par-dessus, l'ombre, le jeu et les boutons.
   void ground(const Picture& p, int k, int x, int y) {
     size_t n = (size_t)w * ht; base.resize(n); bool ok = false; EnterCriticalSection(&lock); based = serial; if (front.size() == n && fw == w) { memcpy(base.data(), front.data(), n * 4); ok = true; } LeaveCriticalSection(&lock); bw = w; bh = ht;
     if (!ok) { if (plainFor != veil || plainDay != day) { plain.veil = plainFor = veil; plain.day = plainDay = day; plain.plain(); } memcpy(base.data(), plain.out.data(), n * 4); }
-    if (p.fx) { Perf::Span q(P_, Perf::NEON); Canvas b; b.p = base.data(); b.w = w; b.h = ht; p.fx->light(b, k, x, y, s, day); }
+    if (p.fx) { Perf::Span q(P_, Perf::NEON); Canvas b; b.p = base.data(); b.w = w; b.h = ht; p.fx->light(b, k, x, y); }
   }
   void compose(const Picture& p) {
     if (!IsIconic(h)) GetWindowRect(h, &home); last = p; Canvas& c = main.c; int k, x, y; area(k, x, y); uint64_t now = p.fx ? p.fx->key() : 0; if (now != grounded || based != serial || bw != w || bh != ht || groundDay != day || (now >> 63)) { ground(p, k, x, y); grounded = now; groundDay = day; }
-    memcpy(c.p, base.data(), base.size() * 4); shadow(c, p.game, x, y, k); board(c, p.game, x, y, k, {0, 0, w, ht}); words(c, p, 0, 0, k); ui.gk = k; ui.gx = x; ui.gy = y; { Perf::Span q(P_, Perf::UI_); ui.draw(c, 0, 0, w, ht, corner()); } if (p.ask) blit(c, p.ask, 224, 288, 224, (float)x, (float)y, (float)k); drawn = true; lit = looked = 0;
+    memcpy(c.p, base.data(), base.size() * 4); aura(c, p, k, x, y, {0, 0, w, ht}); shadow(c, p.game, x, y, k); board(c, p.game, x, y, k, {0, 0, w, ht}); words(c, p, 0, 0, k); ui.gk = k; ui.gx = x; ui.gy = y; { Perf::Span q(P_, Perf::UI_); ui.draw(c, 0, 0, w, ht, corner()); } if (p.ask) blit(c, p.ask, 224, 288, 224, (float)x, (float)y, (float)k); drawn = true; lit = looked = 0;
   }
   uint64_t grounded = 0; float groundDay = -1;
 

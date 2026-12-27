@@ -63,11 +63,35 @@ struct Game {
   void skip(uint8_t a) { auto keep = m->sound; bool was = silent, video = m->no_video; silent = m->no_video = duo.hush = true; frame(a); silent = was; m->no_video = video; duo.hush = false; m->sound = keep; }
   void duoFrame(uint8_t a, uint8_t b) {
     duo.s.in[0] = a; duo.s.in[1] = b; apply(); if (duo.s.pop.left) duo.s.pop.left--;
+    if (pordFrame(a)) return;
     int n = duo.hurry(); while (--n > 0 && duo.hurry() > 1) skip(a);
     frame(a);
     if (duo.eating()) { int k = 0; do { duo.capture(); last = duo.special(); skip(a); } while (last && ++k < 150); if (!m->no_video) redraw(); }
   }
   bool last = false;
+  // Niveau Pord. Tout se passe entre deux niveaux : on garde l'etat complet de la borne, on joue la manche, puis on le remet.
+  // Vies et scores reviennent ainsi exactement comme avant. Vrai si la borne est figee pendant cette image.
+  Save* before = nullptr;
+  bool pordFrame(uint8_t a) {
+    enum { BETWEEN = 0x22, PLAYING = 3, DIED = 4, CLEARED = 0x0C }; // valeurs de 4E04
+    Pord& p = duo.s.pord; const bool key = a & Pord::KEY; if (key && !p.held && !p.stage && ram(0x4E00) == PLAY) p.armed = 1; p.held = key;
+    const int st = ram(0x4E04); auto go = [&](uint8_t stage) { p.stage = stage; p.t = 0; };
+    if (p.armed && !p.stage && ram(0x4E00) == PLAY && st == BETWEEN) {
+      p.armed = 0; if (!before) before = new Save; save(*before);
+      uint32_t h = 2166136261u; for (int i = 0; i < 0x300; i++) h = (h ^ m->main_ram[i]) * 16777619u; p.draw_lots(h); go(Pord::INTRO);
+    } else if (p.stage == Pord::ROUND) {
+      duo.banish(); if (p.away) p.away--;
+      if (st == PLAYING) p.live = 1; else if (p.live) { p.caught = st >= DIED && st < CLEARED; go(Pord::RESULT); }
+    }
+    if (!p.frozen()) return false;
+    p.t++; namco_hush(m, 16500);
+    if (p.stage == Pord::INTRO && p.t >= Pord::INTRO_END) { p.live = p.caught = p.scared = p.half = 0; p.away = p.fear = 0; go(Pord::ROUND); }
+    else if (p.stage == Pord::RESULT && p.t >= Pord::RESULT_END) {
+      auto snd = m->sound; const bool blind = m->no_video; load(*before); m->sound = snd; m->no_video = blind; duo.s.pord.held = key; ram(0x4E13)++; // le niveau Pord a pris la place du suivant
+      const int at = ram(0x4E0A) | ram(0x4E0B) << 8; if (at < 0x4000 && m->rom_cpu[at] != 0x14) { ram(0x4E0A) = (uint8_t)(at + 1); ram(0x4E0B) = (uint8_t)((at + 1) >> 8); }
+    }
+    return true;
+  }
   void redraw() { namco_decode(m); }
   int score(int p) { int v = 0; for (int i = 2; i >= 0; i--) { int b = ram(0x4E80 + p * 4 + i); v = v * 100 + (b >> 4) * 10 + (b & 15); } return v; }
 
@@ -88,11 +112,11 @@ struct Game {
     r[0x0EF9] = 0x8F;                           // fruit : 15 s au lieu de 10
     // Super-pastilles : 1,5 fois plus longtemps, et jamais moins d'une seconde.
     for (int i = 0; i < 9; i++) { uint8_t* p = r + 0x0861 + 2 * i; int v = (p[0] | p[1] << 8) * 3 / 2; if (v < 0x78) v = 0x78; p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
-    // Une vie tous les 5000 points. A chaque ajout de points, H = milliers (BCD, modulo 100). On range la
-    // tranche de 5000 dans 4E83 (4E87 pour le joueur 2) et on appelle la routine d'origine quand elle change.
+    // Une vie tous les 7500 points. A chaque ajout de points, H = milliers (BCD, modulo 100) et 4E81 donne les centaines : le score
+    // vaut u demi-milliers, de 0 a 199. 4E83 (4E87 pour le joueur 2) retient le dernier palier atteint, S = 2,5 x sa valeur, le bit 0
+    // servant a la borne. Quand u a avance de 15, on passe au palier suivant et on appelle la routine d'origine (2B33).
     static const uint8_t call1[] = {0xCD,0x40,0x0F, 0,0,0,0,0};
-    static const uint8_t life[] = {0x7C, 0xE6,0x0F, 0xFE,0x05, 0x3E,0x00, 0x38,0x02, 0x3E,0x02, 0x6F, 0x7C, 0xE6,0xF0, 0xB5, 0x13, 0x6F, 0x1A,
-      0xE6,0xFE, 0xBD, 0x7D, 0x20,0x02, 0x1B, 0xC9, 0x12, 0x1B, 0xC3,0x33,0x2B};
+    static const uint8_t life[] = {0xE5,0x7C,0xE6,0xF0,0x0F,0x0F,0x0F,0x6F,0x85,0x85,0x6F,0x7C,0x95,0x6F,0x1B,0x1A,0x13,0xE6,0x0F,0xFE,0x05,0x3F,0x7D,0x8D,0x6F,0x13,0x1A,0xE6,0xFE,0x67,0x0F,0x84,0x84,0x67,0x7D,0x94,0x30,0x02,0xC6,0xC8,0xE1,0xFE,0x0F,0x38,0x10,0x1A,0xE6,0xFE,0xC6,0x06,0xFE,0x50,0x38,0x02,0xD6,0x50,0x12,0x1B,0xC3,0x33,0x2B,0x1B,0xC9}; // 64 octets au plus : la suite commence en 0F80
     memcpy(r + 0x2A7E, call1, sizeof call1); memcpy(r + 0x0F40, life, sizeof life);
     // L'affichage d'origine n'affiche plus rien a partir de 6 vies en reserve : on montre 5 icones.
     static const uint8_t call2[] = {0xCD,0x80,0x0F, 0x28,0x0D, 0,0,0};
