@@ -107,6 +107,7 @@ struct View {
   // Reduire et rouvrir : vrai si l'animation s'en charge.
   bool minimize() { if (still && !busy()) return false; if (busy() || IsIconic(h) || !main.c.p) return busy(); compose(last); suck(false); return true; }
   bool restore() { drawn = false; if (still || !IsIconic(h) || busy() || !main.c.p) return false; suck(true); return true; }
+  void lost() { drawn = false; } // Windows a pu oublier notre image : la prochaine sera redessinee en entier
   bool top(int y) const { return y >= 0 && y < bar(); }
   void button() { SetEvent(seek); }
   void again() { refresh = true; SetEvent(wake); } // reprendre une photo du bureau, quand le verre ne le suit pas

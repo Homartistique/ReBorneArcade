@@ -62,6 +62,8 @@ Place à l'écran : `x = 240 - x mémoire`, `y = y mémoire + 16`. À deux : `G.
 | À deux sur ce PC : réglages `N.duo` ; borne neuve avant et après la partie ; test `test/local.cpp` | `play`, `toMenu` dans `main.cpp` |
 | Barre de la super-pastille | `fuel` dans `main.cpp`, `gauge` dans `window.h` ; variable JAUGE en version TEST |
 | Mode performance : fond opaque | `View::solid` dans `window.h` |
+| Bug du fond manquant au lancement : tout dessin fait avant que la fenêtre soit visible est perdu | `View::lost` redemande une image entière (après `ShowWindow` et dans `WM_PAINT`) |
+| Boutons du haut en gros pixels | `Icon::pixels` dans `ui.h` ; les autres icônes des réglages : `Icon::draw` |
 
 ## Étapes entre deux niveaux (4E04)
 0C fini, 0E à 1C clignotement, 1E effacement, 20 intermède, 22 passage au niveau suivant (4E13 + 1), 23 READY, 25 retour à 3. Après une mort : 4.

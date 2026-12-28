@@ -376,10 +376,10 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   case WM_KEYUP:keys.up(way(0,w));keys2.up(way(1,w));return 0;
   case WM_KILLFOCUS:keys.clear();keys2.clear();return 0;
   case WM_ENTERSIZEMOVE:SetTimer(h,1,15,0);return 0;
-  case WM_EXITSIZEMOVE:KillTimer(h,1);screenRate();return 0;case WM_DISPLAYCHANGE:screenRate();break;
+  case WM_EXITSIZEMOVE:KillTimer(h,1);screenRate();return 0;case WM_DISPLAYCHANGE:V.lost();screenRate();break;
   case WM_TIMER:step();return 0;
   case WM_ERASEBKGND:return 1;
-  case WM_PAINT:{PAINTSTRUCT p;BeginPaint(h,&p);EndPaint(h,&p);if(V.ready())draw();return 0;}
+  case WM_PAINT:{PAINTSTRUCT p;BeginPaint(h,&p);EndPaint(h,&p);if(V.ready())V.lost(),draw();return 0;}
   case WM_DESTROY:keepHigh();if(counting&&!inMenu)save();V.close();L.close();quit=true;PostQuitMessage(0);return 0;}
   return DefWindowProcW(h,m,w,l);}
 static bool readFile(const std::wstring&n,Bytes&b){HANDLE f=CreateFileW(n.c_str(),GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,0,0);if(f==INVALID_HANDLE_VALUE)return false;DWORD s=GetFileSize(f,0),g=0;bool ok=s!=INVALID_FILE_SIZE&&s<(16u<<20);if(ok){b.resize(s);ok=!s||(ReadFile(f,b.data(),s,&g,0)&&g==s);}CloseHandle(f);return ok;}
@@ -423,6 +423,6 @@ int WINAPI wWinMain(HINSTANCE hi,HINSTANCE,PWSTR args,int){
   SetProcessDPIAware();WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.style=CS_DBLCLKS;wc.hInstance=hi;wc.lpszClassName=L"PacManBorne";wc.hCursor=LoadCursor(0,IDC_ARROW);wc.hIcon=LoadIconW(hi,MAKEINTRESOURCEW(1));RegisterClassW(&wc);
   W=V.create(hi,L"PacManBorne",L"ReBorneArcade");screenRate();
   audioInit();S.make(r[8].data());Bruits(G).fill(S,r[8].data());for(int i=0;i<Sounds::COUNT;i++){Bytes b;std::vector<int16_t>v;if(readFile(dir+L"sons\\"+Sounds::file(i)+L".wav",b)&&Sounds::wav(b,v)){S.pcm[i]=v;if(i==Sounds::MOVE)S.other.clear();}}
-  {WAVEFORMATEX f{WAVE_FORMAT_PCM,2,44100,176400,4,16,0};if(waveOutOpen(&so,WAVE_MAPPER,&f,0,0,0))so=0;}draw();ShowWindow(W,SW_SHOW);
+  {WAVEFORMATEX f{WAVE_FORMAT_PCM,2,44100,176400,4,16,0};if(waveOutOpen(&so,WAVE_MAPPER,&f,0,0,0))so=0;}draw();ShowWindow(W,SW_SHOW);V.lost(); /* ce qui est dessine avant que la fenetre soit visible est perdu */
   MSG m;while(!quit){while(PeekMessageW(&m,0,0,0,PM_REMOVE)){if(m.message==WM_QUIT)quit=true;TranslateMessage(&m);DispatchMessageW(&m);}if(quit)break;{Perf::Span q(P_,Perf::GAME);step();}if(quit)break;if(measuring){measure();if(quit)break;}Perf::Span q(P_,Perf::WAIT);if(IsIconic(W)||FAILED(DwmFlush()))Sleep(8);}
   if(so){waveOutReset(so);waveOutClose(so);}if(wo){waveOutReset(wo);waveOutClose(wo);}return 0;}

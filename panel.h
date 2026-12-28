@@ -45,7 +45,7 @@ struct Interface {
     static const Icon::Id icons[] = {Icon::GEAR, Icon::EXPAND, Icon::MINUS, Icon::CROSS};
     for (int i = 0; i < 4; i++) {
       float cx = right - bw + (4 + 18 + 36 * i) * s, cy = top + BAR * s / 2, g = glow[GEAR + i]; c.round(cx - 16 * s, cy - 16 * s, 32 * s, 32 * s, 16 * s, i == 3 && g > 0 ? 0xFF453A : I, g * (i == 3 ? .9f : .16f) * fade);
-      Icon::draw(c, i == 1 && full ? Icon::SHRINK : icons[i], cx, cy, s, i == 3 && g > .5f ? 0xFFFFFF : I, (.78f + .22f * g) * fade); add(cx - 18 * s, top, 36 * s, BAR * s, GEAR + i);
+      Icon::pixels(c, i == 1 && full ? Icon::SHRINK : icons[i], cx, cy, s, i == 3 && g > .5f ? 0xFFFFFF : I, (.78f + .22f * g) * fade); add(cx - 18 * s, top, 36 * s, BAR * s, GEAR + i);
     }
     float a = smooth((o - .55f) / .45f) * fade; if (a > 0) { c.clip(px + 2 * s, py, pw - 4 * s, ph - 2 * s); content(c, right + 6 * s - PW * s, top - 6 * s, a); c.unclip(); }
     if (q > 0) card(c, x, y, w, h, radius, q);
