@@ -9,7 +9,7 @@
 struct Glass {
   static constexpr float SQUIRCLE = 3.4f;
   int w = 0, h = 0; float s = 1, radius = 0, curve = SQUIRCLE, bevel = 22, bend = 36;
-  float veil = .5f, day = 0, clean = 0;        // clean : part de l'image nette sous le verre
+  float veil = .5f, day = 0, clean = 0, shade = 0;        // clean : part de l'image nette sous le verre
                    // opacite du voile (0 transparent, 1 opaque) ; 0 nuit, 1 jour
   std::vector<uint32_t> out;                  // BGRA premultiplie, w x h
   // Distance signee au bord arrondi (positive dedans) et direction vers l'exterieur. n = 2 : cercle, > 2 : superellipse (« squircle »).
@@ -70,7 +70,7 @@ struct Glass {
   }
   // Sans image derriere : un simple voile, laisse passer par Windows.
   void plain() {
-    setup(); int a = std::max(40, (int)(255 * base)); for (size_t i = 0; i < px.size(); i++) { int g = px[i].rim; uint32_t v = (uint32_t)std::min(255, a + g) << 24; for (int k = 0; k < 3; k++) v |= (uint32_t)std::min(255, tint[k] * a / 255 + g) << 8 * k; out[i] = mul(v, px[i].a); }
+    setup(); int a = std::max(40, (int)(255 * base)); for (size_t i = 0; i < px.size(); i++) { int g = px[i].rim; uint32_t v = (uint32_t)std::min(255, a + g) << 24; for (int k = 0; k < 3; k++) v |= (uint32_t)std::min(255, (int)(tint[k] - shade * day * (k ? 34 : 26)) * a / 255 + g) << 8 * k; out[i] = mul(v, px[i].a); }
   }
   static uint32_t mul(uint32_t v, int a) { uint32_t o = 0; for (int i = 0; i < 32; i += 8) o |= ((v >> i & 255) * a / 255) << i; return o; }
   static uint32_t lerp(uint32_t p, uint32_t q, uint32_t u) { uint32_t v = 256 - u; return ((((p & 0xFF00FF) * v + (q & 0xFF00FF) * u) >> 8) & 0xFF00FF) | ((((p >> 8 & 0xFF) * v + (q >> 8 & 0xFF) * u) >> 8) << 8); }

@@ -25,7 +25,7 @@
 | 4DAC à 4DAF | fantôme mangé (0 = vivant) |
 | 4DD0 | nombre de fantômes mangés de suite |
 | 4DD2, 4DD3 | place du fruit ; revient à 0 quand il est mangé (4DD4, sa valeur, reste un moment) |
-| 4DBD, 4DBE | durée d'une super-pastille |
+| 4DBD, 4DBE | durée d'une super-pastille (720 au niveau 1, 0 aux derniers) ; 4DCB baisse de 2 par image |
 | 4E0E | pastilles mangées ; F4 = niveau fini |
 | 4E6F ; 4E73, 4E74 | vies et difficulté de départ, lues au lancement d'une partie |
 | 4E83, 4E87 | bit 0 : vie en plus déjà donnée |
@@ -58,6 +58,10 @@ Place à l'écran : `x = 240 - x mémoire`, `y = y mémoire + 16`. À deux : `G.
 | Modes en ligne, manches, réglages | `match.h`, `matchFrame` dans `game.h`, `fight` dans `duo.h`, `modes` et `match` dans `menu.h` ; test : `test/modes.cpp` avec la vraie ROM |
 | Son 3D ; sons du menu | `espace.h` ; `sons.h`, `bruits.h` |
 | Traductions | `lang.h` |
+| Menu : `main` (Solo, Multi, En ligne), `alone`, `modes` (en ligne et sur le même PC) | `menu.h` ; touches dans `menuKey`, `setRule` de `main.cpp` |
+| À deux sur ce PC : réglages `N.duo` ; borne neuve avant et après la partie ; test `test/local.cpp` | `play`, `toMenu` dans `main.cpp` |
+| Barre de la super-pastille | `fuel` dans `main.cpp`, `gauge` dans `window.h` ; variable JAUGE en version TEST |
+| Mode performance : fond opaque | `View::solid` dans `window.h` |
 
 ## Étapes entre deux niveaux (4E04)
 0C fini, 0E à 1C clignotement, 1E effacement, 20 intermède, 22 passage au niveau suivant (4E13 + 1), 23 READY, 25 retour à 3. Après une mort : 4.
@@ -66,3 +70,7 @@ Places des super-pastilles dans `video_ram` : 64, 78, 384, 398 (case 14 ; pastil
 
 ## Versions
 `X.Y.Z-beta.N` pour les essais, `X.Y.Z` une fois validée, une branche `version-X.Y.Z`. Une bêta passe avant la version finale dans les mises à jour.
+
+
+## Essais dans le cloud
+Wine marche seulement avec un environnement vide : `env -i PATH=/usr/bin:/bin HOME=… WINEPREFIX=… DISPLAY=… wine Test.exe`. Sinon : « free(): invalid pointer ». `--mesure verif` y marche aussi.

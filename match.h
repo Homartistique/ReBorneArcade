@@ -1,9 +1,9 @@
-// Parties en ligne : normale, versus (un joueur dirige un fantome) ou Pastille Royale, avec leurs reglages et le compte des manches.
+// Parties a deux, en ligne ou sur le meme PC : normale, versus (un joueur dirige un fantome) ou Pastille Royale, avec leurs reglages et le compte des manches.
 #pragma once
 #include <cstdint>
 
 struct Rules {
-  enum { NORMAL, VERSUS, DUEL, MODES };
+  enum { NORMAL, VERSUS, DUEL, MODES, TURNS = MODES };           // TURNS : tour a tour, sur le meme PC seulement
   static constexpr int LIVES = 5, LEVELS = 20;
   uint8_t mode = NORMAL, lives = 3, level = 1, rounds[MODES] = {1, 4, 5}, ghosts[MODES] = {4, 2, 2};
   // Manches : par paires en versus, pour que chacun soit fantome autant de fois ; un nombre impair en Pastille Royale.

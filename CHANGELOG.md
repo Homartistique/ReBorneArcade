@@ -1,8 +1,13 @@
 # Patch notes
 
 ## 1.3.0 (en préparation)
-Trois modes en ligne, avec leurs réglages.
-Three online modes, each with its own settings.
+Nouveau menu Solo, Multi, En ligne, et trois modes à deux avec leurs réglages, en ligne ou sur le même PC.
+New Solo, Multi, Online menu, and three two-player modes with their own settings, online or on one PC.
+
+- Menu : Solo, Multi ou En ligne, puis les réglages de chaque choix.
+- Multi, sur le même PC : les mêmes modes et réglages qu'en ligne, et le tour à tour comme sur la borne.
+- Une barre sous le labyrinthe montre le temps restant de la super-pastille.
+- Mode performance : fond opaque, sans flou, transparence ni ombre. Opacité, flou et captures d'écran sont grisés.
 
 - Partie normale : difficulté, vitesse, nombre de vies et niveau de départ au choix.
 - Versus : un joueur est Pac-Man, l'autre dirige un fantôme, aidé par un à trois fantômes. Les rôles s'échangent à chaque manche, de 2 à 10 manches.

@@ -159,23 +159,30 @@ static void pordDraw(){Pord p=G.duo.s.pord;
 #ifdef TEST
   if(const char*e=getenv("PORD")){p.stage=Pord::INTRO;p.t=(uint16_t)atoi(e);p.keep=6;p.who=0;L.friendUser="MAXIMILIEN";}
 #endif
-  if(!p.frozen())return;const bool mine=L.me==p.who;std::wstring who=mine?N.name:std::wstring(L.friendUser.begin(),L.friendUser.end());
+  if(!p.frozen())return;const bool here=L.state==Online::OFF,mine=here||L.me==p.who;std::wstring who=here?std::wstring(Menu::colorName(colourOf(p.who!=0))):mine?N.name:std::wstring(L.friendUser.begin(),L.friendUser.end());
   if(p.stage==Pord::INTRO)N.pordIntro(img,M,p,who,mine,V.day>.5f,dayText);else N.overlay(img,M,tr(p.caught?L"PORD A GAGNÉ !":L"PORD A PERDU !"),140,Pord::RGB);}
 // seen : la plus grande image deja entendue, car le jeu en ligne revient parfois un peu en arriere.
 static void pordSounds(){static int seen=0;const Pord&p=G.duo.s.pord;if(p.stage!=Pord::INTRO){seen=0;return;}
   const struct{int at;Sounds::Id id;}when[]={{Pord::SHOW,Sounds::TICK},{Pord::SHOW+Pord::EACH,Sounds::TICK},{Pord::SHOW+2*Pord::EACH,Sounds::TICK},{Pord::SHOW+3*Pord::EACH,Sounds::TICK},{Pord::LEAVE,Sounds::BACK},{Pord::SAY,Sounds::PLAYER},{Pord::POINT,Sounds::GO}};
   for(auto&w:when)if(seen<w.at&&p.t>=w.at)play(w.id);seen=max(seen,(int)p.t);}
-// Versus et Pastille Royale en ligne.
+// Versus et Pastille Royale. Sur le meme PC, chaque joueur est nomme par sa couleur.
 static void matchDraw(){Match k=G.duo.s.match;
 #ifdef TEST
   if(getenv("MANCHE")){k.mode=2;k.rounds=5;k.round=2;k.wins[0]=k.wins[1]=1;k.clock=2000;k.stage=atoi(getenv("MANCHE"))?Match::RESULT:Match::ROUND;k.winner=1;L.friendUser="LEO";L.col[1]=0;}
 #endif
-  if(!k.on())return;const std::wstring pal(L.friendUser.begin(),L.friendUser.end()),who[2]={L.me?pal:N.name,L.me?N.name:pal};const uint32_t c[2]={Menu::rgb(L.col[0]),Menu::rgb(L.col[1])};N.match(img,M,k,L.me,who,c,V.day>.5f?dayText:[](uint32_t v){return v;});}
+  if(!k.on())return;const std::wstring pal(L.friendUser.begin(),L.friendUser.end()),one=Menu::colorName(colourOf(false)),two=Menu::colorName(colourOf(true));const bool here=L.state==Online::OFF;const std::wstring who[2]={here?one:L.me?pal:N.name,here?two:L.me?N.name:pal};const uint32_t c[2]={Menu::rgb(colourOf(false)),Menu::rgb(colourOf(true))};N.match(img,M,k,here?-1:L.me,who,c,V.day>.5f?dayText:[](uint32_t v){return v;});}
 static void matchSounds(){static int seen=0,stage=0,power=0;const Match&k=G.duo.s.match;if(!k.on()){seen=stage=power=0;return;}
-  if(k.stage!=stage){stage=k.stage;if(stage==Match::RESULT)play(k.winner==L.me?Sounds::PLAYER:Sounds::BACK);}if(k.power!=power){power=k.power;if(power)play(Sounds::GO);}
+  if(k.stage!=stage){stage=k.stage;if(stage==Match::RESULT)play((L.state==Online::OFF?k.winner!=Match::NOBODY:k.winner==L.me)?Sounds::PLAYER:Sounds::BACK);}if(k.power!=power){power=k.power;if(power)play(Sounds::GO);}
   const int left=k.duel()&&k.live&&k.stage==Match::ROUND?k.seconds():99;if(left<=10&&left!=seen)play(Sounds::TICK);seen=left;}
 // Le joueur sans super-pastille devient bleu, avec un bord a sa couleur.
 static uint32_t paleOf(int e,int X,int Y,uint32_t own){const int mark=e?Duo::GREEN:Duo::FIRST;auto in=[&](int a,int b){return a>=0&&a<224&&b>=0&&b<288&&(M->fb[a*NAMCO_FRAMEBUFFER_WIDTH+b]&mark);};return in(X-1,Y)&&in(X+1,Y)&&in(X,Y-1)&&in(X,Y+1)?0x2121FF:own;}
+// Duree restante de la super-pastille : la borne la compte en 4DCB, a partir de la duree du niveau (4DBD). Elle clignote en meme temps que les fantomes.
+static Gauge fuel(){static Gauge g;static int most=1;const bool game=!inMenu&&G.ram(0x4E00)==3;const int left=game&&G.ram(0x4E04)==3&&!G.ram(0x4DA5)&&G.ram(0x4DA6)?G.ram(0x4DCB)|G.ram(0x4DCC)<<8:0;
+  if(left){if(!g.part||left>most)most=max(1,G.ram(0x4DBD)|G.ram(0x4DBE)<<8);most=max(most,left);const int who=G.duo.s.match.power;g.part=(float)left/most;g.rgb=who?tintOf(who-1):FX.accent;g.flash=left<0x100&&left&0x20;}else g.part=0,g.flash=false;
+#ifdef TEST
+  if(const char*e=getenv("JAUGE")){g.part=V.check?(float)(1-std::fmod(clock_*.2,1)):(float)atof(e);g.rgb=FX.accent;g.show=1;if(!inMenu)return g;}
+#endif
+  if(!game)g.show=0;else{const float to=left?1.f:0.f,d=(float)frame_*6;g.show=to>g.show?min(to,g.show+d):max(to,g.show-d);}return g;}
 static void draw(){
   // l'ecran de la borne est tourne de 90 degres
   if(inMenu)N.draw(img,M,L);else for(int py=0;py<288;py++)for(int px=0;px<224;px++){uint8_t f=M->fb[(223-px)*NAMCO_FRAMEBUFFER_WIDTH+py];uint32_t c=M->hw_colors[f&31];if((f&(Duo::GREEN|Duo::FIRST))&&(c&0xff)>0xC0&&(c>>16&0xff)<0x80&&((c>>8&0xff)>0xC0||(f&Duo::GREEN&&G.duo.pord()))){const int e=(f&Duo::GREEN)!=0;uint32_t v=tintOf(e);if(G.duo.s.match.duel()&&G.duo.weak(e))v=paleOf(e,223-px,py,v);c=(v&0xff)<<16|(v&0xff00)|(v>>16&0xff);}img[py*224+px]=(c&0xff)<<16|(c&0xff00)|(c>>16&0xff);}
@@ -193,8 +200,8 @@ static void draw(){
   bool light=V.day>.5f;if(light)dayLight(!inMenu,L.state==Online::PLAY&&clock_<shownAt+6&&!G.duo.s.match.duel(),!few);if(!inMenu&&resume_>0){double q=resume_/BEAT;int d=min(3,(int)std::ceil(q));N.count(img,M,d,(float)(d-q),light?0xE6A200:0xFFFF00);}static uint32_t strip[288*224];std::wstring b=banner();if(!b.empty()){memset(strip,0,224*8*4);N.img=strip;N.m=M;N.text(b,0,0,light?0x50505E:0xC4C4D0);}
   FX.power=V.ui.set.quick?0:V.ui.set.neon;if(FX.power)shine();
   if(!inMenu){if(!halted()&&!V.busy())FX.watch(G,(float)frame_);FX.tint(img);}else{FX.clear();FX.white=N.screen==Menu::RECORD?(float)N.shine():0;}
-  Picture p;p.game=img;p.strip=b.empty()?nullptr:strip;p.stripW=min(224,8*(int)b.size());p.fx=V.ui.set.quick?nullptr:&FX;if(FX.power&&!inMenu)auras(p);if(p.fx)follow(p);Interface&u=V.ui;float dt=(float)frame_;u.full=V.full;updateLine();u.step(dt);if(u.ask.v>.004f||u.asking()){static uint32_t top[288*224];if(!inMenu)N.t+=frame_;N.question(top,M,u.question,u.detail,u.kind,u.choice==Interface::YES?0:u.choice==Interface::NO?1:2,u.ask.v);p.ask=top;}
-  static float day=-1,veil=-1;float to=u.set.theme==1||(u.set.theme==0&&autoLight)?1.f:0.f,vt=1-u.set.bright;if(day<0){day=to;veil=vt;}day=std::fabs(to-day)<.01f?to:day+(to-day)*min(1.f,dt*9);veil=std::fabs(vt-veil)<.004f?vt:veil+(vt-veil)*min(1.f,dt*18);V.shy=u.set.shy;V.live=u.set.shy&&!u.set.quick;V.still=u.set.quick||!u.set.moves;
+  Picture p;p.game=img;p.gauge=fuel();p.strip=b.empty()?nullptr:strip;p.stripW=min(224,8*(int)b.size());p.fx=V.ui.set.quick?nullptr:&FX;if(FX.power&&!inMenu)auras(p);if(p.fx)follow(p);Interface&u=V.ui;float dt=(float)frame_;u.full=V.full;updateLine();u.step(dt);if(u.ask.v>.004f||u.asking()){static uint32_t top[288*224];if(!inMenu)N.t+=frame_;N.question(top,M,u.question,u.detail,u.kind,u.choice==Interface::YES?0:u.choice==Interface::NO?1:2,u.ask.v);p.ask=top;}
+  static float day=-1,veil=-1;float to=u.set.theme==1||(u.set.theme==0&&autoLight)?1.f:0.f,vt=1-u.set.bright;if(day<0){day=to;veil=vt;}day=std::fabs(to-day)<.01f?to:day+(to-day)*min(1.f,dt*9);veil=std::fabs(vt-veil)<.004f?vt:veil+(vt-veil)*min(1.f,dt*18);V.solid=u.set.quick;V.shy=u.set.shy;V.live=u.set.shy&&!u.set.quick;V.still=u.set.quick||!u.set.moves;
   // Automatique : plus il y a de details derriere, plus c'est flou. Rien d'autre ne change : au meme pourcentage, le rendu est le meme a la main.
   static float blur=-1;float fog=u.set.blur;if(u.set.smart){fog=min(1.f,.22f+V.busy_*1.15f);}if(blur<0)blur=fog;blur=std::fabs(fog-blur)<.012f?fog:blur+(fog-blur)*min(1.f,dt*6);if(!u.set.smart&&u.drag==Interface::BLUR)blur=fog;u.blur=blur;V.look(std::round(veil*200)/200,day,std::round(blur*100)/100);V.paint(p,dt);}
 static void input(double dt){  // joueur 2 (tour a tour) utilise le meme joystick, comme sur une borne debout
@@ -202,13 +209,16 @@ static void input(double dt){  // joueur 2 (tour a tour) utilise le meme joystic
 static void put(const wchar_t*k,int v){WritePrivateProfileStringW(L"Pac-Man",k,std::to_wstring(v).c_str(),ini.c_str());}
 static int get(const wchar_t*k,int def,int lo,int hi){return min(hi,max(lo,(int)GetPrivateProfileIntW(L"Pac-Man",k,def,ini.c_str())));}
 static const wchar_t*const KEYS[8]={L"j1_haut",L"j1_gauche",L"j1_bas",L"j1_droite",L"j2_haut",L"j2_gauche",L"j2_bas",L"j2_droite"};
-static void save(){Settings&o=V.ui.set;put(L"facile",N.easy!=0);put(L"vitesse",N.speed);put(L"mode",N.mode);put(L"couleur",N.color);put(L"couleur1",N.first);put(L"couleur_ligne",onlineColour);{const Rules&r=onlineRules;put(L"ligne_mode",r.mode);put(L"ligne_vies",r.lives);put(L"ligne_niveau",r.level);put(L"ligne_manches_versus",r.rounds[1]);put(L"ligne_manches_duel",r.rounds[2]);put(L"ligne_fantomes_versus",r.ghosts[1]);put(L"ligne_fantomes_duel",r.ghosts[2]);}put(L"record_normale",N.high[0]);put(L"record_facile",N.high[1]);put(L"clarte",(int)lround(o.bright*100));put(L"volume",(int)lround(o.volume*100));put(L"theme",o.theme);put(L"audio",o.audio);put(L"verre_direct",o.shy);put(L"flou",(int)lround(o.blur*100));put(L"flou_auto",o.smart);put(L"neon",o.neon);put(L"performance",o.quick);put(L"animations",o.moves);put(L"images",o.fps);put(L"langue",o.lang);for(int i=0;i<8;i++)put(KEYS[i],bound[i/4][i%4]);}
+// Reglages des parties a deux, en ligne (ligne_) et sur ce PC (deux_).
+static void keepRules(const std::wstring&n,const Rules&r){auto o=[&](const wchar_t*k,int v){put((n+k).c_str(),v);};o(L"mode",r.mode);o(L"vies",r.lives);o(L"niveau",r.level);o(L"manches_versus",r.rounds[1]);o(L"manches_duel",r.rounds[2]);o(L"fantomes_versus",r.ghosts[1]);o(L"fantomes_duel",r.ghosts[2]);}
+static void readRules(const std::wstring&n,Rules&r,int modes){auto i=[&](const wchar_t*k,int d,int a,int b){return(uint8_t)get((n+k).c_str(),d,a,b);};const uint8_t m=i(L"mode",0,0,modes-1);r.lives=i(L"vies",3,1,Rules::LIVES);r.level=i(L"niveau",1,1,Rules::LEVELS);r.rounds[1]=i(L"manches_versus",4,2,10);r.rounds[2]=i(L"manches_duel",5,3,9);r.ghosts[1]=i(L"fantomes_versus",2,1,3);r.ghosts[2]=i(L"fantomes_duel",2,0,4);r.tidy();r.mode=m;}
+static void save(){Settings&o=V.ui.set;put(L"facile",N.easy!=0);put(L"vitesse",N.speed);put(L"mode",N.mode);put(L"couleur",N.color);put(L"couleur1",N.first);put(L"couleur_ligne",onlineColour);keepRules(L"ligne_",onlineRules);keepRules(L"deux_",N.duo);put(L"record_normale",N.high[0]);put(L"record_facile",N.high[1]);put(L"clarte",(int)lround(o.bright*100));put(L"volume",(int)lround(o.volume*100));put(L"theme",o.theme);put(L"audio",o.audio);put(L"verre_direct",o.shy);put(L"flou",(int)lround(o.blur*100));put(L"flou_auto",o.smart);put(L"neon",o.neon);put(L"performance",o.quick);put(L"animations",o.moves);put(L"images",o.fps);put(L"langue",o.lang);for(int i=0;i<8;i++)put(KEYS[i],bound[i/4][i%4]);}
 static void setVolume(float v){V.ui.set.volume=v;level=v*v;N.mute=v<=0;}
 static void muteKey(){static float was=.8f;float v=V.ui.set.volume;if(v>0){was=v;setVolume(0);}else setVolume(was);save();play(Sounds::CHANGE);}
 static void swapKeys(){for(int i=0;i<4;i++)std::swap(bound[0][i],bound[1][i]);nameKeys();save();play(Sounds::CHANGE);}
 // Langue du jeu : celle des reglages, sinon celle de Windows, sinon l'anglais.
 static void speak(){int l=V.ui.set.lang;Lang::now()=l?l-1:Lang::ofWindows(GetUserDefaultUILanguage());}
-static void loadSettings(){Settings&o=V.ui.set;N.easy=get(L"facile",0,0,1);N.speed=get(L"vitesse",1,0,2);N.mode=get(L"mode",0,0,2);N.color=get(L"couleur",0,0,Menu::COLORS-1);N.first=get(L"couleur1",6,0,Menu::COLORS-1);if(N.first==N.color)N.first=(N.color+1)%Menu::COLORS;onlineColour=get(L"couleur_ligne",6,0,Menu::COLORS-1);{Rules&r=onlineRules;r.mode=(uint8_t)get(L"ligne_mode",0,0,2);r.lives=(uint8_t)get(L"ligne_vies",3,1,5);r.level=(uint8_t)get(L"ligne_niveau",1,1,Rules::LEVELS);r.rounds[1]=(uint8_t)get(L"ligne_manches_versus",4,2,10);r.rounds[2]=(uint8_t)get(L"ligne_manches_duel",5,3,9);r.ghosts[1]=(uint8_t)get(L"ligne_fantomes_versus",2,1,3);r.ghosts[2]=(uint8_t)get(L"ligne_fantomes_duel",2,0,4);r.tidy();}N.high[0]=get(L"record_normale",0,0,999990);N.high[1]=get(L"record_facile",0,0,999990);o.bright=get(L"clarte",50,0,100)/100.f;setVolume(get(L"volume",80,0,100)/100.f);o.theme=get(L"theme",0,0,2);o.audio=get(L"audio",0,0,2);o.shy=get(L"verre_direct",1,0,1);o.blur=get(L"flou",50,0,100)/100.f;o.smart=get(L"flou_auto",1,0,1);o.neon=get(L"neon",1,0,2);o.quick=get(L"performance",0,0,1);o.moves=get(L"animations",1,0,1);o.fps=get(L"images",0,0,1000);o.lang=get(L"langue",0,0,Lang::COUNT);speak();
+static void loadSettings(){Settings&o=V.ui.set;N.easy=get(L"facile",0,0,1);N.speed=get(L"vitesse",1,0,2);N.mode=get(L"mode",0,0,2);N.color=get(L"couleur",0,0,Menu::COLORS-1);N.first=get(L"couleur1",6,0,Menu::COLORS-1);if(N.first==N.color)N.first=(N.color+1)%Menu::COLORS;onlineColour=get(L"couleur_ligne",6,0,Menu::COLORS-1);readRules(L"ligne_",onlineRules,Rules::MODES);readRules(L"deux_",N.duo,Rules::MODES+1);N.high[0]=get(L"record_normale",0,0,999990);N.high[1]=get(L"record_facile",0,0,999990);o.bright=get(L"clarte",50,0,100)/100.f;setVolume(get(L"volume",80,0,100)/100.f);o.theme=get(L"theme",0,0,2);o.audio=get(L"audio",0,0,2);o.shy=get(L"verre_direct",1,0,1);o.blur=get(L"flou",50,0,100)/100.f;o.smart=get(L"flou_auto",1,0,1);o.neon=get(L"neon",1,0,2);o.quick=get(L"performance",0,0,1);o.moves=get(L"animations",1,0,1);o.fps=get(L"images",0,0,1000);o.lang=get(L"langue",0,0,Lang::COUNT);speak();
   // Par defaut, les lettres placees comme ZQSD, quel que soit le clavier.
   const int d[8]={(int)MapVirtualKeyW(0x11,MAPVK_VSC_TO_VK),(int)MapVirtualKeyW(0x1E,MAPVK_VSC_TO_VK),(int)MapVirtualKeyW(0x1F,MAPVK_VSC_TO_VK),(int)MapVirtualKeyW(0x20,MAPVK_VSC_TO_VK),VK_UP,VK_LEFT,VK_DOWN,VK_RIGHT};
   bool swap=get(L"joueur1_fleches",0,0,1);for(int i=0;i<8;i++)bound[i/4][i%4]=get(KEYS[i],d[swap?i^4:i],1,254);nameKeys();}
@@ -217,8 +227,8 @@ static bool counting=false;static int before_=0;
 static void keepHigh(){if(!counting||inMenu)return;int v=G.high();if(v>N.high[N.easy!=0]&&v<=999990){N.high[N.easy!=0]=v;}}
 static void playName(const std::wstring&raw){N.setName(raw);std::string o;for(wchar_t c:N.name)if(c<128)o+=(char)c;L.user=Online::clean(o,26);}
 static void rename(bool ok){N.naming=false;std::wstring v=N.draft;while(!v.empty()&&v.back()==L' ')v.pop_back();while(!v.empty()&&v[0]==L' ')v.erase(0,1);if(!ok)return;WritePrivateProfileStringW(L"Pac-Man",L"pseudo",v.empty()?nullptr:v.c_str(),ini.c_str());playName(v.empty()?windowsName:v);}
-static void play(int players,bool duo=false){keys.clear();keys2.clear();save();G.setSpeed(N.factor());N.screen=Menu::MAIN;if(G.start(players,N.easy,duo)||!CHECK){inMenu=false;counting=!duo;before_=N.high[N.easy!=0];G.setHigh(before_);together=duo;prime();}else G.abort();}
-static void toMenu(bool abort){keepHigh();if(counting&&!inMenu)save();counting=false;if(abort)G.abort();inMenu=true;together=false;paused=false;keys.clear();keys2.clear();N.screen=Menu::MAIN;}
+static void play(int players,bool duo=false){keys.clear();keys2.clear();save();G.setSpeed(N.factor());N.screen=Menu::MAIN;if(duo)G.load(*G.pristine),G.setSpeed(N.factor());if(G.start(players,N.easy&&(!duo||N.duo.mode==Rules::NORMAL),duo,duo?&N.duo:nullptr)||!CHECK){inMenu=false;counting=!duo;before_=N.high[N.easy!=0];G.setHigh(before_);together=duo;prime();}else G.abort();}
+static void toMenu(bool abort){keepHigh();if(counting&&!inMenu)save();counting=false;if(abort)G.abort();else if(together){const Game::Record r=G.record();G.load(*G.pristine);G.setRecord(r);} /* les reglages de la partie a deux ne restent pas */inMenu=true;together=false;paused=false;keys.clear();keys2.clear();N.screen=Menu::MAIN;}
 // ---- en ligne : la partie part d'une borne neuve, on retrouve son record en revenant
 static void openOnline(bool host){best=G.record();L.easy=N.easy;L.speed=N.speed;counting=false;N.screen=Menu::LINK;N.typed.clear();N.pickId=0;if(!L.open(host)){L.state=Online::LOST;L.lost="RÉSEAU INDISPONIBLE";}L.rules=onlineRules;L.col[!host]=onlineColour;L.col[host]=onlineColour?0:6;}
 static void leaveOnline(){L.close();G.load(*G.pristine);G.setRecord(best);toMenu(false);}
@@ -241,11 +251,12 @@ static void online(double dt){static std::string copied;
     }
   else if(L.state==Online::DONE){if(!inMenu){inMenu=true;N.screen=Menu::END;N.ends[0]=L.score[0];N.ends[1]=L.score[1];}}
   else if(L.state==Online::LOST){if(!inMenu)inMenu=true;N.screen=Menu::LINK;}}
+static int called=0; // F10 sur ce PC
 static void step(){static LARGE_INTEGER f,l;LARGE_INTEGER t;if(!f.QuadPart){QueryPerformanceFrequency(&f);QueryPerformanceCounter(&l);}QueryPerformanceCounter(&t);double dt=(double)(t.QuadPart-l.QuadPart)/f.QuadPart;l=t;if(dt>.05)dt=.05;
   // Apres une pause, les reglages ou la question pour quitter : 3, 2, 1 avant de rendre la main. Une nouvelle pause annule le compte.
   {static bool held=false;bool now=playing()&&L.state==Online::OFF&&(paused||V.ui.opened()||V.ui.asking());if(now||!playing()||L.state!=Online::OFF)resume_=0;else if(held&&!measuring){resume_=3*BEAT;play(Sounds::TICK);}else if(resume_>0&&!V.busy()){int a=(int)std::ceil(resume_/BEAT);resume_=max(0.,resume_-dt);int b=(int)std::ceil(resume_/BEAT);if(b!=a)play(b?Sounds::TICK:Sounds::GO);}held=now;}
   frame_=dt;{static bool was=false;bool now=halted();if(was&&!now)prime();was=now;}clock_+=dt;if(inMenu){N.t+=dt;int l=N.letters();updates();if(!holding())N.born+=dt;if(N.letters()!=l&&N.opening())play(Sounds::MOVE,.6f);}if(L.state!=Online::OFF)online(dt);
-  else if(!inMenu&&!halted()&&together){static double fr=0;fr=min(4.,fr+dt*1e6/16500*G.rate());while(fr>=1){fr--;{uint32_t a=keys.now()&15,z=keys2.now()&15;G.duoFrame(a,z);}keys.used();keys2.used();if(G.over()){N.ends[0]=G.score(0);N.ends[1]=G.score(1);toMenu(false);N.screen=Menu::END;break;}}G.duo.draw();}
+  else if(!inMenu&&!halted()&&together){static double fr=0;fr=min(4.,fr+dt*1e6/16500*G.rate());while(fr>=1){fr--;{uint32_t a=keys.now()&15,z=keys2.now()&15;if(called){called--;a|=Pord::KEY;}G.duoFrame((uint8_t)a,(uint8_t)z);}keys.used();keys2.used();if(G.over()){N.ends[0]=G.result(0);N.ends[1]=G.result(1);toMenu(false);N.screen=Menu::END;break;}}if(!inMenu){if(G.duo.s.match.on()||G.duo.s.pord.stage)namco_decode(M);G.duo.draw();pordSounds();matchSounds();}}
   else if(!inMenu&&!halted()){input(dt);static double us=0;us+=dt*1e6*G.rate();G.apply();uint32_t n=(uint32_t)us;us-=n;if(n)namco_exec(M,n);keepHigh();if(CHECK&&G.over()){int now=N.high[N.easy!=0];toMenu(false);if(now>before_){N.screen=Menu::RECORD;N.reached=now;N.shown=N.t;}}}
   // Limite d'images par seconde : le jeu avance a chaque rafraichissement, le dessin attend son tour. Le retard se reporte, pour tomber juste en moyenne.
   static double since=0,due=0;since+=dt;if(int n=V.ui.limit();n<V.ui.hz){due+=dt;if(due<1./n-.0015)return;due=min(due-1./n,1./n);}frame_=since;since=0;Perf::Span q(P_,Perf::DRAW);draw();}
@@ -253,8 +264,10 @@ static void fullscreen(){V.fullscreen();}
 static uint32_t key(WPARAM w){switch(w){case VK_UP:return NAMCO_INPUT_P1_UP;case VK_DOWN:return NAMCO_INPUT_P1_DOWN;case VK_LEFT:return NAMCO_INPUT_P1_LEFT;case VK_RIGHT:return NAMCO_INPUT_P1_RIGHT;}return 0;}
 static uint32_t key2(WPARAM w){switch(w){case 'Z':case 'W':return NAMCO_INPUT_P1_UP;case 'S':return NAMCO_INPUT_P1_DOWN;case 'Q':case 'A':return NAMCO_INPUT_P1_LEFT;case 'D':return NAMCO_INPUT_P1_RIGHT;}return 0;}
 static void setColor(int c,int who){if(L.state==Online::OFF){int&o=who?N.color:N.first;if(c==(who?N.first:N.color)||c==o)return;o=c;}else{if(L.ready||!L.free(c))return;L.setColor(c);onlineColour=c;}play(Sounds::CHANGE);}
-// En ligne : l'hote change une ligne de l'ecran des modes.
-static void setRule(int row,int d){if(L.me||L.go)return;Rules r=L.rules;bool easy=L.easy;int speed=L.speed;if(!Menu::shift(row,d,r,easy,speed))return;L.setRules(r,easy,speed);onlineRules=L.rules;N.line=min(row,Menu::lines(L.rules)-1);play(Sounds::CHANGE);}
+// Change une ligne de reglages : en solo, a deux sur ce PC, ou en ligne chez l'hote.
+static void setRule(int row,int d){if(L.state==Online::OFF){bool easy=N.easy!=0;Rules none,&r=N.screen==Menu::SOLO?none:N.duo;if(N.screen==Menu::SOLO)none.mode=Rules::TURNS;const int skip=N.screen==Menu::SOLO;
+    if(Menu::shift(row+skip,d,r,easy,N.speed,Rules::MODES+1))play(Sounds::CHANGE);N.easy=easy;N.line=min(row,skip?Menu::ALONE-1:Menu::lines(r)-1);return;}
+  if(L.me||L.go)return;Rules r=L.rules;bool easy=L.easy;int speed=L.speed;if(!Menu::shift(row,d,r,easy,speed))return;L.setRules(r,easy,speed);onlineRules=L.rules;N.line=min(row,Menu::lines(L.rules)-1);play(Sounds::CHANGE);}
 // Couleur suivante, en sautant celle de l'autre joueur.
 static void turnColor(int d,int who){int n=Menu::COLORS,o=L.state==Online::OFF?(who?N.first:N.color):L.col[!L.me],c=((L.state==Online::OFF?(who?N.color:N.first):L.col[L.me])+d+n)%n;if(c==o)c=(c+d+n)%n;setColor(c,who);}
 // ---- mises a jour : verifiees au lancement, avant le bonjour, ou depuis les reglages
@@ -270,27 +283,27 @@ static void updateLine(){Interface&u=V.ui;const std::wstring v=wide("Version " V
   case Update::CHECKING:u.news=tr(L"Vérification…");u.action=L"";break;case Update::LATEST:u.news=v+tr(L", à jour");u.action=tr(L"Vérifier");break;case Update::FAILED:u.news=tr(L"Vérification impossible");u.action=tr(L"Réessayer");break;
   case Update::FOUND:u.news=tr(L"Version ")+wide(U.version)+(free?tr(L" disponible"):tr(L" : reviens au menu"));u.action=free?tr(L"Installer"):L"";break;case Update::LOADING:u.news=tr(L"Téléchargement…");u.action=L"";break;default:u.news=v;u.action=tr(L"Vérifier");}}
 static void askQuit(){V.ui.confirm(inMenu?tr(L"QUITTER LE JEU ?"):tr(L"QUITTER LA PARTIE ?"),inMenu?L"":L.state!=Online::OFF?tr(L"TON AMI SERA PRÉVENU"):tr(L"ELLE SERA PERDUE"));keys.clear();keys2.clear();play(Sounds::MOVE);}
-static void back(){play(Sounds::BACK);if(L.state!=Online::OFF)leaveOnline();else toMenu(false);}
+static void back(){play(Sounds::BACK);if(L.state!=Online::OFF)leaveOnline();else if(N.screen==Menu::COLOR){N.screen=Menu::MODES;N.line=0;}else{save();toMenu(false);}}
 // Une touche dans les menus ; un clic de souris passe aussi par ici.
 static void menuKey(WPARAM w){
   if(N.naming){if(w==VK_RETURN){rename(true);play(Sounds::OK);}else if(w==VK_ESCAPE){rename(false);play(Sounds::BACK);}else if(w==VK_BACK&&!N.draft.empty()){N.draft.pop_back();play(Sounds::MOVE);}else if(w==VK_F11)fullscreen();return;}
   if(w==VK_F11){fullscreen();return;}if(N.opening()){N.skip();return;}
   bool line=N.screen==Menu::LINK;uint32_t d=line?key(w):key(w)|key2(w);
-  if((N.screen==Menu::COLOR||(N.screen==Menu::END&&L.state!=Online::OFF))&&w!=VK_RETURN&&w!=VK_ESCAPE){bool duo=L.state==Online::OFF;for(int p=0;p<(duo?2:1);p++){uint32_t k=duo?way(p,w):d|way(0,w);int m=k==NAMCO_INPUT_P1_RIGHT?1:k==NAMCO_INPUT_P1_LEFT?-1:0;if(m)turnColor(m,p);}return;}
-  if(N.screen==Menu::MODES){const uint32_t k=d|way(0,w);if(w==VK_ESCAPE)back();else if(L.me||L.go)return;else if(w==VK_RETURN){play(Sounds::OK);save();L.launch();}else if(k&(NAMCO_INPUT_P1_UP|NAMCO_INPUT_P1_DOWN)){const int n=Menu::lines(L.rules);N.line=(N.line+(k==NAMCO_INPUT_P1_DOWN?1:n-1))%n;play(Sounds::MOVE);}else if(k)setRule(N.line,k==NAMCO_INPUT_P1_RIGHT?1:-1);return;}
+  if((N.screen==Menu::COLOR||(N.screen==Menu::END&&L.state!=Online::OFF))&&w!=VK_RETURN&&w!=VK_ESCAPE){bool duo=L.state==Online::OFF;for(int p=0;p<(duo?2:1);p++){uint32_t k=duo?way(p,w):d|way(0,w);int m=k==NAMCO_INPUT_P1_RIGHT?1:k==NAMCO_INPUT_P1_LEFT?-1:0;if(m)turnColor(m,p);}if(duo&&w=='C'&&!way(0,w)&&!way(1,w))swapKeys();return;}
+  if(N.screen==Menu::MODES||N.screen==Menu::SOLO){const bool here=L.state==Online::OFF,solo=N.screen==Menu::SOLO;const uint32_t k=d|way(0,w);if(w==VK_ESCAPE)back();else if(!here&&(L.me||L.go))return;else if(w==VK_RETURN){play(Sounds::OK);save();if(!here)L.launch();else if(solo)play(1);else if(N.duo.mode==Rules::TURNS)play(2);else N.screen=Menu::COLOR;}else if(w=='M'&&solo)muteKey();else if(k&(NAMCO_INPUT_P1_UP|NAMCO_INPUT_P1_DOWN)){const int n=solo?Menu::ALONE:Menu::lines(here?N.duo:L.rules);N.line=(N.line+(k==NAMCO_INPUT_P1_DOWN?1:n-1))%n;play(Sounds::MOVE);}else if(k)setRule(N.line,k==NAMCO_INPUT_P1_RIGHT?1:-1);return;}
   if(d&&(N.screen==Menu::END||N.screen==Menu::RECORD))return;
   if(d&&line){int n=(int)L.found.size();if(L.me&&n&&L.state<Online::LINKING){int i=N.picked(L)+(d==NAMCO_INPUT_P1_DOWN?1:d==NAMCO_INPUT_P1_UP?n-1:0);uint32_t id=L.found[i%n].id;if(id!=N.pickId){N.pickId=id;play(Sounds::MOVE);}N.typed.clear();}return;}
-  if(key(w)){int e=N.easy,s=N.speed,m=N.mode,r=N.row,j=N.join;N.move(d==NAMCO_INPUT_P1_DOWN?1:d==NAMCO_INPUT_P1_UP?-1:0,d==NAMCO_INPUT_P1_RIGHT?1:d==NAMCO_INPUT_P1_LEFT?-1:0);if(r!=N.row||j!=N.join)play(Sounds::MOVE);else if(e!=N.easy||s!=N.speed||m!=N.mode)play(Sounds::CHANGE);return;}
+  if(d){int m=N.mode,j=N.join;N.move(d==NAMCO_INPUT_P1_DOWN?1:d==NAMCO_INPUT_P1_UP?-1:0,d==NAMCO_INPUT_P1_RIGHT?1:d==NAMCO_INPUT_P1_LEFT?-1:0);if(m!=N.mode||j!=N.join)play(Sounds::MOVE);return;}
   switch(N.screen){
-  case Menu::MODES:break;
+  case Menu::MODES:case Menu::SOLO:break;
   case Menu::CHOICE:if(w==VK_RETURN){play(Sounds::OK);openOnline(!N.join);}else if(w==VK_ESCAPE){play(Sounds::BACK);N.screen=Menu::MAIN;}break;
   case Menu::LINK:if(w==VK_ESCAPE)back();else if(w==VK_RETURN)enterLink();else if(w=='V')pasteCode();else if(w=='C'){copyCode();if(!L.code.empty())play(Sounds::CHANGE);}
     else if(w==VK_BACK&&!N.typed.empty()){N.typed.pop_back();play(Sounds::MOVE);}break;
   case Menu::COLOR:if(w==VK_RETURN){if(L.state==Online::OFF){play(Sounds::OK);play(1,true);}else if(!L.ready){play(Sounds::OK);save();L.again();}}else if(w==VK_ESCAPE)back();break;
   case Menu::RECORD:if(w==VK_RETURN){play(Sounds::OK);play(1);}else if(w==VK_ESCAPE)back();break;
   case Menu::END:if(w==VK_RETURN){if(L.state==Online::OFF){play(Sounds::OK);play(1,true);}else if(!L.ready){play(Sounds::OK);save();L.again();}}else if(w==VK_ESCAPE)back();break;
-  case Menu::MAIN:if(w==VK_RETURN||w=='1'||w==VK_NUMPAD1){play(Sounds::OK);if(N.mode==2){save();N.screen=Menu::CHOICE;}else if(N.mode==1){save();N.screen=Menu::COLOR;}else play(1);}
-    else if((w=='2'||w==VK_NUMPAD2)&&N.mode!=1){if(N.mode==0){play(Sounds::OK);play(2);}}else if(w=='M')muteKey();else if(w=='C'&&N.mode==1)swapKeys();else if(w==VK_ESCAPE)askQuit();break;}
+  case Menu::MAIN:if(w==VK_RETURN){play(Sounds::OK);save();N.line=0;N.screen=N.mode==2?Menu::CHOICE:N.mode==1?Menu::MODES:Menu::SOLO;}
+    else if(w=='M')muteKey();else if(w==VK_ESCAPE)askQuit();break;}
 }
 // ---- onglet de reglages et questions
 static void settings(bool on){if(on==V.ui.opened())return;V.ui.show(on);N.hover.act=Menu::NONE;keys.clear();keys2.clear();play(on?Sounds::OK:Sounds::BACK);if(!on)save();}
@@ -308,18 +321,17 @@ static void panelClick(int id,int x){Interface&u=V.ui;Settings&o=u.set;
   case Interface::THEME:o.theme=(o.theme+1)%3;save();play(Sounds::CHANGE);break;case Interface::AUDIO:if(!o.quick){o.audio=(o.audio+1)%3;save();play(Sounds::CHANGE);}break;
   case Interface::LANG0:case Interface::LANG1:o.lang=(o.lang+(id==Interface::LANG1?1:Lang::COUNT))%(Lang::COUNT+1);speak();nameKeys();save();play(Sounds::CHANGE);break;
   case Interface::QUICK:o.quick=!o.quick;V.again();save();play(Sounds::CHANGE);break;case Interface::MOVES:if(!o.quick){o.moves=!o.moves;save();play(Sounds::CHANGE);}break;
-  case Interface::SHY:o.shy=!o.shy;save();play(Sounds::CHANGE);break;case Interface::SWAP:swapKeys();break;case Interface::YES:answer(true);break;case Interface::NO:answer(false);break;case Interface::NEVER:answer(false,true);break;case Interface::INSIDE:if(u.asking()&&u.kind==Menu::NOTE_)answer(false);break;
+  case Interface::SHY:if(!o.quick){o.shy=!o.shy;save();play(Sounds::CHANGE);}break;case Interface::SWAP:swapKeys();break;case Interface::YES:answer(true);break;case Interface::NO:answer(false);break;case Interface::NEVER:answer(false,true);break;case Interface::INSIDE:if(u.asking()&&u.kind==Menu::NOTE_)answer(false);break;
   case Interface::UPDATE:play(Sounds::OK);if(U.state==Update::FOUND){wanted=true;settings(false);}else U.check();break;}}
 static void askKey(WPARAM w){Interface&u=V.ui;uint32_t d=key(w)|key2(w);if(w==VK_ESCAPE||w=='N')answer(false);else if(w=='O'||w=='Y')answer(true);else if(w==VK_RETURN||w==VK_SPACE)answer(u.choice==Interface::YES,u.choice==Interface::NEVER);else if(u.kind==Menu::OFFER&&d&(NAMCO_INPUT_P1_UP|NAMCO_INPUT_P1_DOWN)){u.choice=u.choice==Interface::NEVER?Interface::YES:Interface::NEVER;play(Sounds::MOVE);}else if(d&(NAMCO_INPUT_P1_LEFT|NAMCO_INPUT_P1_RIGHT)||w==VK_TAB){u.choice=u.choice==Interface::YES?Interface::NO:Interface::YES;play(Sounds::MOVE);}}
 static void panelKey(WPARAM w){Interface&u=V.ui;if(u.listen>=0){if(w!=VK_LWIN&&w!=VK_RWIN&&w!=VK_F11)learn((int)w);}else if(w==VK_ESCAPE||w==VK_RETURN)settings(false);else if(w==VK_F11)V.fullscreen();else if(w=='M')muteKey();}
 static Menu::Zone under(LPARAM l){int k,x,y;V.area(k,x,y);int mx=(short)LOWORD(l)-x,my=(short)HIWORD(l)-y;return mx<0||my<0?Menu::Zone{0,0,0,0,Menu::NONE,0}:N.at(mx/k,my/k);}
 static void mouse(LPARAM l,bool click){if(N.naming){if(click){rename(true);play(Sounds::OK);}return;}if(N.opening()){if(click)N.skip();return;}Menu::Zone z=under(l);bool moved=z.act!=N.hover.act||z.arg!=N.hover.arg;N.hover=z;
   if(z.act==Menu::JOIN){if(N.join!=z.arg){N.join=z.arg;if(!click)play(Sounds::MOVE);}}else if(moved&&!click&&z.act!=Menu::NONE)play(Sounds::MOVE);
-  if(z.act==Menu::SET&&moved)N.row=z.arg/4;
+  if(z.act==Menu::PLACE&&(moved||click))N.mode=z.arg;
   if(!click||z.act==Menu::NONE)return;
-  if(z.act==Menu::SET){int v=z.arg%4,r=z.arg/4;if(r==0)N.easy=!v;else if(r==1)N.speed=v;else N.mode=v;N.row=r;play(Sounds::CHANGE);}
-  else if(z.act==Menu::KEY)menuKey(z.arg);
-  else if(z.act==Menu::JOIN)menuKey(VK_RETURN);
+  if(z.act==Menu::KEY)menuKey(z.arg);
+  else if(z.act==Menu::JOIN||z.act==Menu::PLACE)menuKey(VK_RETURN);
   else if(z.act==Menu::NAME)N.rename(),play(Sounds::OK);
   else if(z.act==Menu::RULE)setRule(z.arg/2,z.arg&1?1:-1);
   else if(z.act==Menu::COLOUR)setColor(z.arg&7,z.arg>>3);
@@ -348,8 +360,8 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     if(inMenu){bool again=l&(1<<30);if(again&&!(w==VK_BACK||((N.screen==Menu::COLOR||N.screen==Menu::END)&&(k|way(0,w)|way(1,w)))))return 0;if(N.screen==Menu::LINK&&w=='V'&&GetKeyState(VK_CONTROL)>=0)return 0;menuKey(w);return 0;}
     if(l&(1<<30))return 0;
     if((w==VK_SPACE||w=='P')&&L.state==Online::OFF){paused=!paused;}else if(w=='M')muteKey();else if(w==VK_F11)fullscreen();else if(w==VK_ESCAPE)askQuit();return 0;}
-  // F10 en ligne. Windows garde sinon cette touche pour les menus.
-  case WM_SYSKEYDOWN:if(w==VK_F10){if(!(l&(1<<30))&&!inMenu&&L.state==Online::PLAY&&L.s&&!L.me){L.s->pord();play(Sounds::CHANGE);}return 0;}break;
+  // F10, a deux. Windows garde sinon cette touche pour les menus.
+  case WM_SYSKEYDOWN:if(w==VK_F10){if(!(l&(1<<30))&&!inMenu&&L.state==Online::PLAY&&L.s&&!L.me){L.s->pord();play(Sounds::CHANGE);}else if(!(l&(1<<30))&&!inMenu&&L.state==Online::OFF&&together&&!halted()){called=6;play(Sounds::CHANGE);}return 0;}break;
   case WM_SYSKEYUP:if(w==VK_F10)return 0;break;
   case WM_KEYUP:keys.up(way(0,w));keys2.up(way(1,w));return 0;
   case WM_KILLFOCUS:keys.clear();keys2.clear();return 0;

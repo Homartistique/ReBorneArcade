@@ -10,8 +10,9 @@
 struct Menu {
   uint32_t* img = nullptr; const namco_t* m = nullptr;
   std::wstring name = L"PLAYER";
-  enum Screen { MAIN, CHOICE, LINK, COLOR, MODES, END, RECORD };
-  int row = 0, easy = 0, speed = 1, mode = 0;   // mode : 0 solo, 1 a deux sur ce PC, 2 en ligne
+  enum Screen { MAIN, SOLO, CHOICE, LINK, COLOR, MODES, END, RECORD };
+  int easy = 0, speed = 1, mode = 0;            // mode : 0 solo, 1 a deux sur ce PC, 2 en ligne
+  Rules duo;                                    // a deux sur ce PC : mode de jeu et reglages
   Screen screen = MAIN; int join = 0, ends[2] = {};
   double t = 0;
   static constexpr uint32_t YELLOW = 0xFFFF00, WHITE = 0xDEDEDE, BLUE = 0x5151FF, ORANGE = 0xFFB851, CYAN = 0x00FFDE, PINK = 0xFFB8DE, GREY = 0x9090AA, GREEN = 0x5AFF5A, EYE = 0xDEDEFE; // EYE : blanc des yeux, garde aussi en mode clair
@@ -21,8 +22,8 @@ struct Menu {
   static const wchar_t* colorName(int c) { static const wchar_t* const v[COLORS] = {L"VERT", L"BLEU", L"VIOLET", L"ROSE", L"BLANC", L"BRONZE", L"JAUNE"}; return tr(v[c % COLORS]); }
   int color = 0, first = 6; bool mute = false; std::wstring pads[2] = {L"Z Q S D", L"← ↑ ↓ →"}; // touches de chaque joueur, a deux
   // arrows : a deux, le joueur 1 prend les fleches au lieu de ZQSD
-  // Zones cliquables, notees pendant le dessin. SET : ligne*4+valeur du menu ; KEY : touche equivalente ; JOIN, COLOR et GAME : numero.
-  enum Act { NONE, SET, KEY, JOIN, COLOUR, GAME, IP, NAME, RULE };
+  // Zones cliquables, notees pendant le dessin. PLACE : entree du menu ; RULE : ligne*2+sens ; KEY : touche equivalente ; JOIN, COLOR et GAME : numero.
+  enum Act { NONE, KEY, JOIN, COLOUR, GAME, IP, NAME, RULE, PLACE };
   struct Zone { int x, y, w, h; Act act; int arg; };
   std::vector<Zone> zones; Zone hover{0, 0, 0, 0, NONE, 0};
   uint32_t pickId = 0; std::string typed;       // partie locale choisie, adresse IP tapee
@@ -35,7 +36,8 @@ struct Menu {
   static double factorOf(int v) { return v == 0 ? .75 : v == 2 ? 1.25 : 1; }
   double factor() const { return factorOf(speed); }
   int lift = 0; uint32_t clear = 0;             // decalage et transparence (octet haut) de ce qui se dessine : apparitions
-  void px(int x, int y, uint32_t c) { y += lift; if (x >= 0 && x < 224 && y >= 0 && y < 288) img[y * 224 + x] = c | clear; }
+  int ox = 0, oy = 0; bool twice = false;       // lettres deux fois plus grandes, a partir de ox, oy
+  void px(int x, int y, uint32_t c) { if (twice) { twice = false; for (int i = 0; i < 4; i++) px(2 * x - ox + (i & 1), 2 * y - oy + (i >> 1), c); twice = true; return; } y += lift; if (x >= 0 && x < 224 && y >= 0 && y < 288) img[y * 224 + x] = c | clear; }
   // pixel (0..3) d'un bloc de 8x4 de la ROM graphique, coordonnees de l'ecran couche
   static int bits(const uint8_t* p, int x, int y) { int b = p[y]; return ((b >> (7 - x) & 1) << 1) | (b >> (3 - x) & 1); }
   int tilePx(int code, int px, int py) const { int x = py, y = 7 - px; return bits(m->rom_gfx + code * 16 + (x < 4 ? 8 : 0), x & 3, y); }
@@ -107,6 +109,7 @@ struct Menu {
   static void fits(const std::wstring&, int) {}
 #endif
   void text(const std::wstring& s, int col, int y, uint32_t c) { fits(s, col * 8); for (size_t i = 0; i < s.size(); i++) glyph(s[i], (col + (int)i) * 8, y, c); }
+  void big(const std::wstring& s, int x, int y, uint32_t c) { if (x + 16 * (int)s.size() > 224) fits(std::wstring(30, L'X'), 0); for (size_t i = 0; i < s.size(); i++) { ox = x + 16 * (int)i; oy = y; twice = true; glyph(s[i], ox, y, c); twice = false; } }
   void centre(const std::wstring& s, int y, uint32_t c) { int x = (224 - 8 * (int)s.size()) / 2; fits(s, x); for (size_t i = 0; i < s.size(); i++) glyph(s[i], x + 8 * (int)i, y, c); }
 
   // Pac-Man de la ROM (sprites 2C, 2E et 30), bouche tournee vers la droite.
@@ -122,9 +125,7 @@ struct Menu {
   }
   void move(int dRow, int dVal) {
     if (screen == CHOICE) { if (dRow || dVal) join ^= 1; return; }
-    if (screen != MAIN) return;
-    row = (row + dRow + 3) % 3;
-    if (dVal) { if (row == 0) easy = dVal < 0 ? 1 : 0; else { int& v = row == 1 ? speed : mode; v = std::min(2, std::max(0, v + dVal)); } }
+    if (screen == MAIN) mode = (mode + dRow + dVal + 3) % 3;
   }
   bool blink() const { return (int)(t * 2.5) % 5 != 4; }
   static std::wstring wide(const std::string& u) { // UTF-8, deux octets au plus
@@ -132,7 +133,7 @@ struct Menu {
   }
   void draw(uint32_t* out, const namco_t* sys, const Online& net) {
     img = out; m = sys; std::fill(img, img + 224 * 288, 0u); std::fill(actor, actor + 224 * 288, 0); zones.clear(); whole();
-    if (screen == MAIN) main(); else if (screen == CHOICE) choice(); else if (screen == LINK) link(net); else if (screen == COLOR) pick(net); else if (screen == MODES) modes(net); else if (screen == RECORD) record(); else end(net);
+    if (screen == MAIN) main(); else if (screen == SOLO) alone(); else if (screen == CHOICE) choice(); else if (screen == LINK) link(net); else if (screen == COLOR) pick(net); else if (screen == MODES) modes(net); else if (screen == RECORD) record(); else end(net);
   }
   // ---- lancement : le bonjour s'ecrit lettre par lettre, monte, puis les choix arrivent un par un.
   double born = 0; static constexpr double WAIT = .45, LETTER = .06, READ = .55, RISE = .75, EACH = .11, COME = .4;
@@ -197,40 +198,40 @@ struct Menu {
     if (gap > 0) sprite(0x28 + eaten, 0x18, 52 + 17 * eaten + 38 * run, y + 16); else runner(px0, y + 16, false);
   }
 
+  // Une ligne d'aide : la touche, puis ce qu'elle fait. key : touche envoyee par un clic, ou 0.
+  void help(int y, const std::wstring& k, const wchar_t* v, int key = 0) { if (key) zone(28, y - 3, 188, 12, KEY, key); text(k, 4, y, WHITE); text(v, 13, y, key && over(KEY, key) ? WHITE : PINK); }
+  const wchar_t* sound() const { return tr(mute ? L"SON COUPÉ" : L"SON"); }
   void main() {
     if (naming) { centre(tr(L"TON PSEUDO: ") + draft + (draft.size() < LONGEST ? blink() ? L"_" : L" " : L""), 6, WHITE); centre(tr(L"ENTRÉE POUR VALIDER"), 20, PINK); }
     else { greeting(); if (born < landed()) { rolled = t; rolledFor = easy; return; } if (part(0)) best(hello().size() > 27 ? 24 : 20); whole(); }
-    auto opt = [&](const wchar_t* s, int col, int y, bool on, int id) { zone(col * 8 - 4, y - 3, 8 * (int)wcslen(s) + 8, 14, SET, id); text(s, col, y, over(SET, id) ? WHITE : on ? YELLOW : GREY); };
-    auto after = [](const wchar_t* a, int col) { return col + (int)wcslen(a) + 2; }; // place du choix suivant sur la ligne
-    if (part(0)) {
-      text(tr(L"DIFFICULTÉ:"), 4, 34, row == 0 ? WHITE : ORANGE);
-      opt(tr(L"FACILE"), 4, 46, easy, 0); opt(tr(L"NORMALE"), after(tr(L"FACILE"), 4), 46, !easy, 1);
-      text(easy ? tr(L"VIE TOUS LES 7500 PTS") : tr(L"COMME SUR LA BORNE"), 4, 58, CYAN); if (row == 0) pacman(10, 42);
+    // Trois entrees en grandes lettres ; les options viennent sur l'ecran suivant.
+    static const wchar_t* const what[3][2] = {{L"SOLO", L"UN JOUEUR"}, {L"MULTI", L"À DEUX SUR CE PC"}, {L"EN LIGNE", L"LOCAL OU INTERNET"}};
+    for (int i = 0; i < 3; i++) if (part(i + 1)) {
+      const int y = 48 + 40 * i; const bool on = mode == i; zone(8, y - 6, 208, 38, PLACE, i);
+      big(tr(what[i][0]), 40, y, on ? YELLOW : GREY); text(tr(what[i][1]), 5, y + 20, on ? CYAN : GREY); if (on) pacman(14, y);
     }
-    if (part(1)) {
-      text(tr(L"VITESSE DE JEU:"), 4, 74, row == 1 ? WHITE : ORANGE);
-      opt(tr(L"LENTE"), 4, 86, speed == 0, 4); int c = after(tr(L"LENTE"), 4); opt(tr(L"NORMALE"), c, 86, speed == 1, 5); opt(tr(L"RAPIDE"), after(tr(L"NORMALE"), c), 86, speed == 2, 6);
-      text(speed == 0 ? L"75%" : speed == 2 ? L"125%" : L"100%", 4, 98, CYAN); if (row == 1) pacman(10, 82);
+    if (part(4)) {
+      for (int x = 16; x < 208; x++) px(x, 170, BLUE);
+      help(182, L"M", sound(), 'M'); help(196, L"F11", tr(L"PLEIN ÉCRAN"), 0x7A); help(210, tr(L"ÉCHAP"), tr(L"QUITTER"), 0x1B);
+      button(tr(L"ENTRÉE POUR CHOISIR"), 274, YELLOW, 13, blink());
     }
-    if (part(2)) {
-      text(tr(L"MODE DE JEU:"), 4, 114, row == 2 ? WHITE : ORANGE);
-      opt(tr(L"SOLO"), 4, 126, mode == 0, 8); int c = after(tr(L"SOLO"), 4); opt(tr(L"À DEUX"), c, 126, mode == 1, 9); opt(tr(L"EN LIGNE"), after(tr(L"À DEUX"), c), 126, mode == 2, 10);
-      text(mode == 0 ? tr(L"UN JOUEUR") : mode == 1 ? tr(L"SUR CE PC") : tr(L"LOCAL OU INTERNET"), 4, 138, CYAN); if (row == 2) pacman(10, 122);
-    }
-    if (part(3)) {
-      for (int x = 16; x < 208; x++) px(x, 150, BLUE);
-      struct Help { const wchar_t *k, *v; int key; }; const wchar_t *pad = L"← ↑ ↓ →", *snd = mute ? tr(L"SON COUPÉ") : tr(L"SON"); int n = 6;
-      Help solo[] = {{pad, tr(L"DIRIGER"), 0}, {tr(L"ESPACE"), tr(L"PAUSE"), 0}, {L"M", snd, 'M'}, {L"F11", tr(L"PLEIN ÉCRAN"), 0x7A}, {L"2", tr(L"TOUR À TOUR"), '2'}, {tr(L"ÉCHAP"), tr(L"MENU / QUITTER"), 0x1B}};
-      Help two[] = {{pads[0].c_str(), tr(L"JOUEUR 1"), 'C'}, {pads[1].c_str(), tr(L"JOUEUR 2"), 'C'}, {L"C", tr(L"INVERSER"), 'C'}, {tr(L"ESPACE"), tr(L"PAUSE"), 0}, {L"M", snd, 'M'}, {tr(L"ÉCHAP"), tr(L"MENU / QUITTER"), 0x1B}};
-      const Help* h = mode == 1 ? two : solo;
-      for (int i = 0, y = 160; i < n; i++) {
-        if (mode == 2 && (i == 1 || i == 4)) continue; if (h[i].key) zone(28, y - 3, 188, 12, KEY, h[i].key);
-        text(h[i].k, 4, y, WHITE); text(h[i].v, 13, y, h[i].key && over(KEY, h[i].key) ? WHITE : PINK); y += 12;
-      }
-    }
-    if (part(4)) button(tr(L"ENTRÉE POUR JOUER"), 274, YELLOW, 13, blink());
     if (part(5)) { lift = 0; scene(born - landed() - 5 * EACH, 236); }
     whole(); if (opening()) zones.clear();
+  }
+  // Une fleche cliquable, et une ligne de reglage : son nom, puis sa valeur entre deux fleches. live : on peut la changer.
+  void arrow(int row, int d, int x, int y, bool can, bool live) { if (!can) return; const int id = row * 2 + (d > 0); if (live) zone(x - 5, y - 4, 18, 16, RULE, id); glyph(d < 0 ? L'←' : L'→', x, y, live && over(RULE, id) ? WHITE : line == row && live ? YELLOW : GREY); }
+  void option(int i, int y, const wchar_t* label, const std::wstring& v, bool less, bool more, bool live) {
+    const bool on = live && line == i; if (on) pacman(4, y - 4); text(tr(label), 3, y, on ? WHITE : ORANGE); if (wcslen(tr(label)) > 13) fits(std::wstring(30, L'X'), 0);
+    if (live) { arrow(i, -1, 136, y, less, true); arrow(i, 1, 212, y, more, true); } const int x = 178 - 4 * (int)v.size(); for (size_t k = 0; k < v.size(); k++) glyph(v[k], x + 8 * (int)k, y, on ? YELLOW : WHITE);
+  }
+  void hardness(int i, int y, bool e, bool live) { option(i, y, L"DIFFICULTÉ", tr(e ? L"FACILE" : L"NORMALE"), !e, e, live); }
+  void pace(int i, int y, int v, bool live) { option(i, y, L"VITESSE", v == 0 ? L"75%" : v == 2 ? L"125%" : L"100%", v > 0, v < 2, live); }
+  static constexpr int ALONE = 2;               // nombre de reglages en solo
+  void alone() {
+    centre(tr(L"SOLO"), 24, YELLOW); hardness(0, 58, easy, true); text(easy ? tr(L"VIE TOUS LES 7500 PTS") : tr(L"COMME SUR LA BORNE"), 3, 72, CYAN); pace(1, 94, speed, true); best(122);
+    for (int x = 16; x < 208; x++) px(x, 142, BLUE);
+    help(154, L"← ↑ ↓ →", tr(L"DIRIGER")); help(168, tr(L"ESPACE"), tr(L"PAUSE")); help(182, L"M", sound(), 'M'); help(196, L"F11", tr(L"PLEIN ÉCRAN"), 0x7A);
+    button(tr(L"ENTRÉE POUR JOUER"), 238, YELLOW, 13, blink()); button(tr(L"ÉCHAP: RETOUR"), 275, GREY, 0x1B);
   }
   void choice() {
     centre(tr(L"JOUER EN LIGNE"), 24, YELLOW);
@@ -298,7 +299,7 @@ struct Menu {
     if (net.state == Online::OFF) {
       centre(tr(L"CHOISISSEZ VOS COULEURS"), 24, YELLOW);
       for (int p = 0; p < 2; p++) { int c = p ? color : first, y = 52 + p * 84; centre((p ? tr(L"JOUEUR 2: ") : tr(L"JOUEUR 1: ")) + std::wstring(colorName(c)), y, rgb(c)); palette(y + 20, c, p ? first : color, p); centre(pads[p], y + 50, PINK); }
-      button(tr(L"ENTRÉE POUR JOUER"), 236, YELLOW, 13, blink()); button(tr(L"ÉCHAP: RETOUR"), 275, GREY, 0x1B); return;
+      button(tr(L"ENTRÉE POUR JOUER"), 230, YELLOW, 13, blink()); button(tr(L"C: INVERSER LES TOUCHES"), 254, GREY, 'C'); button(tr(L"ÉCHAP: RETOUR"), 275, GREY, 0x1B); return;
     }
     int me = net.me, mine = net.col[me], other = net.col[!me]; std::wstring pal = wide(net.friendUser); if (pal.empty()) pal = tr(L"TON AMI");
     centre(tr(L"CHOISIS TA COULEUR"), 24, YELLOW); palette(52, mine, other, net.ready ? -1 : me); centre(colorName(mine), 86, rgb(mine));
@@ -311,50 +312,43 @@ struct Menu {
     else { if (net.friendReady) centre(cut(pal, 13) + tr(L" T'ATTEND!"), 200, CYAN); centre(tr(L"← → POUR CHANGER"), 220, PINK); button(tr(L"ENTRÉE QUAND TU ES PRÊT"), 238, YELLOW, 13, blink()); }
     button(tr(L"ÉCHAP: RETOUR"), 275, GREY, 0x1B);
   }
-  // ---- en ligne : mode de jeu et reglages. L'hote choisit, l'invite regarde. Ligne 0 : le mode ; les suivantes : ses reglages.
+  // ---- a deux : mode de jeu et reglages. En ligne, l'hote choisit et l'invite regarde. Ligne 0 : le mode ; les suivantes : ses reglages.
   int line = 0;
-  static int lines(const Rules& r) { return r.mode == Rules::NORMAL ? 5 : 4; }
+  static int lines(const Rules& r) { return r.mode == Rules::NORMAL ? 5 : r.mode == Rules::TURNS ? 3 : 4; }
   // Change la valeur d'une ligne ; faux si elle est deja au bout.
-  static bool shift(int row, int d, Rules& r, bool& easy, int& speed) {
+  static bool shift(int row, int d, Rules& r, bool& easy, int& speed, int modes = Rules::MODES) {
     const Rules was = r; const bool e = easy; const int s = speed, m = r.mode; if (!d) return false;
-    if (row == 0) { if (m + d < 0 || m + d >= Rules::MODES) return false; r.mode = (uint8_t)(m + d); return true; }
+    if (row == 0) { if (m + d < 0 || m + d >= modes) return false; r.mode = (uint8_t)(m + d); return true; }
+    if (m == Rules::TURNS) { if (row == 1) easy = d < 0; else speed = std::min(2, std::max(0, speed + d)); return e != easy || s != speed; }
     if (m == Rules::NORMAL) { if (row == 1) easy = d < 0; else if (row == 2) speed = std::min(2, std::max(0, speed + d)); else if (row == 3) r.lives = Rules::in(r.lives + d, 1, Rules::LIVES); else r.level = Rules::in(r.level + d, 1, Rules::LEVELS); }
     else if (row == 1) { if (r.rounds[m] + 2 * d >= Rules::least(m) && r.rounds[m] + 2 * d <= Rules::most(m)) r.rounds[m] = (uint8_t)(r.rounds[m] + 2 * d); }
     else if (row == 2) r.ghosts[m] = Rules::in(r.ghosts[m] + d, Rules::few(m), Rules::many(m)); else speed = std::min(2, std::max(0, speed + d));
     return e != easy || s != speed || was.lives != r.lives || was.level != r.level || was.rounds[m] != r.rounds[m] || was.ghosts[m] != r.ghosts[m];
   }
   void modes(const Online& net) {
-    const bool host = !net.me; const Rules& r = net.rules; const int m = r.mode; std::wstring pal = wide(net.friendUser); if (pal.empty()) pal = tr(L"TON AMI");
+    const bool here = net.state == Online::OFF, host = here || !net.me; const Rules& r = here ? duo : net.rules; const bool e = here ? easy != 0 : net.easy; const int m = r.mode, v = here ? speed : net.speed, all = Rules::MODES + here; std::wstring pal = wide(net.friendUser); if (pal.empty()) pal = tr(L"TON AMI");
     if (host) centre(tr(L"CHOISIS LE MODE"), 24, YELLOW); else centre(cut(pal, 13) + tr(L" CHOISIT..."), 24, YELLOW);
-    static const wchar_t* const name_[Rules::MODES] = {L"PARTIE NORMALE", L"VERSUS", L"PASTILLE ROYALE"};
-    static const wchar_t* const about[Rules::MODES][2] = {{L"ENSEMBLE, VIES EN COMMUN,", L"CHACUN SON SCORE."}, {L"L'UN EST PAC-MAN, L'AUTRE", L"UN FANTÔME. ON ÉCHANGE."}, {L"LA SUPER-PASTILLE TE REND", L"GÉANT: MANGE TON AMI!"}};
+    static const wchar_t* const name_[Rules::MODES + 1] = {L"PARTIE NORMALE", L"VERSUS", L"PASTILLE ROYALE", L"TOUR À TOUR"};
+    static const wchar_t* const about[Rules::MODES + 1][2] = {{L"ENSEMBLE, VIES EN COMMUN,", L"CHACUN SON SCORE."}, {L"L'UN EST PAC-MAN, L'AUTRE", L"UN FANTÔME. ON ÉCHANGE."}, {L"LA SUPER-PASTILLE TE REND", L"GÉANT: MANGE TON AMI!"}, {L"COMME SUR LA BORNE", L"CHACUN SON SCORE."}};
     // Le mode choisi au milieu, avec une fleche de chaque cote tant qu'il y en a d'autres.
-    auto arrow = [&](int row, int d, int x, int y, bool can) { if (!can) return; const int id = row * 2 + (d > 0); if (host) zone(x - 5, y - 4, 18, 16, RULE, id); glyph(d < 0 ? L'←' : L'→', x, y, host && over(RULE, id) ? WHITE : line == row && host ? YELLOW : GREY); };
-    const std::wstring title = tr(name_[m]); if (host && line == 0) pacman(8, 54); centre(title, 58, line == 0 || !host ? WHITE : ORANGE);
-    if (host) { arrow(0, -1, 32, 58, m > 0); arrow(0, 1, 208, 58, m + 1 < Rules::MODES); }
-    for (int i = 0; i < Rules::MODES; i++) for (int v = 0; v < 3; v++) for (int u = 0; u < 3; u++) px(100 + 10 * i + u, 74 + v, i == m ? YELLOW : GREY);
+    if (host && line == 0) pacman(8, 54); centre(tr(name_[m]), 58, line == 0 || !host ? WHITE : ORANGE);
+    if (host) { arrow(0, -1, 32, 58, m > 0, true); arrow(0, 1, 208, 58, m + 1 < all, true); }
+    for (int i = 0; i < all; i++) for (int y = 0; y < 3; y++) for (int u = 0; u < 3; u++) px(115 - 5 * all + 10 * i + u, 74 + y, i == m ? YELLOW : GREY);
     centre(tr(about[m][0]), 90, CYAN); centre(tr(about[m][1]), 103, CYAN); for (int x = 16; x < 208; x++) px(x, 122, BLUE);
-    auto row = [&](int i, const wchar_t* label, const std::wstring& v, bool less, bool more) {
-      const int y = 140 + 22 * (i - 1); const bool on = host && line == i; if (on) pacman(4, y - 4); text(tr(label), 3, y, on ? WHITE : ORANGE); if (wcslen(tr(label)) > 13) fits(std::wstring(30, L'X'), 0);
-      if (host) { arrow(i, -1, 136, y, less); arrow(i, 1, 212, y, more); } const int x = 178 - 4 * (int)v.size(); for (size_t k = 0; k < v.size(); k++) glyph(v[k], x + 8 * (int)k, y, on ? YELLOW : WHITE);
-    };
-    auto pace = [&](int i) { row(i, L"VITESSE", net.speed == 0 ? L"75%" : net.speed == 2 ? L"125%" : L"100%", net.speed > 0, net.speed < 2); };
-    if (m == Rules::NORMAL) {
-      row(1, L"DIFFICULTÉ", tr(net.easy ? L"FACILE" : L"NORMALE"), !net.easy, net.easy); pace(2);
-      row(3, L"VIES", std::to_wstring(r.lives), r.lives > 1, r.lives < Rules::LIVES); row(4, L"NIVEAU", std::to_wstring(r.level), r.level > 1, r.level < Rules::LEVELS);
-    } else {
-      row(1, L"MANCHES", std::to_wstring(r.rounds[m]), r.rounds[m] > Rules::least(m), r.rounds[m] < Rules::most(m));
-      row(2, m == Rules::VERSUS ? L"FANTÔMES EN +" : L"FANTÔMES", std::to_wstring(r.ghosts[m]), r.ghosts[m] > Rules::few(m), r.ghosts[m] < Rules::many(m)); pace(3);
-    }
-    if (!host || net.go) { if (blink()) centre(tr(L"EN ATTENTE DE ") + cut(pal, 13), 246, CYAN); } else button(tr(L"ENTRÉE POUR JOUER"), 246, YELLOW, 13, blink());
+    auto at = [](int i) { return 140 + 22 * (i - 1); }; auto row = [&](int i, const wchar_t* label, int n, int least, int most) { option(i, at(i), label, std::to_wstring(n), n > least, n < most, host); };
+    if (m == Rules::NORMAL || m == Rules::TURNS) { hardness(1, at(1), e, host); pace(2, at(2), v, host); }
+    if (m == Rules::NORMAL) { row(3, L"VIES", r.lives, 1, Rules::LIVES); row(4, L"NIVEAU", r.level, 1, Rules::LEVELS); }
+    else if (m != Rules::TURNS) { row(1, L"MANCHES", r.rounds[m], Rules::least(m), Rules::most(m)); row(2, m == Rules::VERSUS ? L"FANTÔMES EN +" : L"FANTÔMES", r.ghosts[m], Rules::few(m), Rules::many(m)); pace(3, at(3), v, host); }
+    if (here) button(tr(m == Rules::TURNS ? L"ENTRÉE POUR JOUER" : L"ENTRÉE POUR CHOISIR"), 246, YELLOW, 13, blink());
+    else if (!host || net.go) { if (blink()) centre(tr(L"EN ATTENTE DE ") + cut(pal, 13), 246, CYAN); } else button(tr(L"ENTRÉE POUR JOUER"), 246, YELLOW, 13, blink());
     button(tr(L"ÉCHAP: RETOUR"), 275, GREY, 0x1B);
   }
   void end(const Online& net) {
     bool online = net.state != Online::OFF; int c[2] = {online ? net.col[0] : first, online ? net.col[1] : color}; std::wstring who[2] = {colorName(c[0]), colorName(c[1])};
     if (online) { std::wstring pal = wide(net.friendUser); who[net.me] = cut(name, 14); if (!pal.empty()) who[!net.me] = cut(pal, 14); }
-    const bool duel = online && net.rules.mode == Rules::DUEL; if (duel) centre(tr(L"MANCHES GAGNÉES"), 70, CYAN);
+    const Rules& ru = online ? net.rules : duo; if (ru.mode == Rules::DUEL) centre(tr(L"MANCHES GAGNÉES"), 70, CYAN);
     centre(tr(L"PARTIE TERMINÉE"), 48, YELLOW); for (int p = 0; p < 2; p++) centre(who[p] + L": " + std::to_wstring(ends[p]), 90 + 16 * p, rgb(c[p]));
-    int w = ends[1] > ends[0]; centre(ends[0] == ends[1] ? std::wstring(tr(L"ÉGALITÉ!")) : who[w] + tr(L" GAGNE!"), 136, WHITE); if (!online || net.rules.mode == Rules::NORMAL) centre(tr(L"TOTAL: ") + std::to_wstring(ends[0] + ends[1]), 156, CYAN);
+    int w = ends[1] > ends[0]; centre(ends[0] == ends[1] ? std::wstring(tr(L"ÉGALITÉ!")) : who[w] + tr(L" GAGNE!"), 136, WHITE); if (ru.mode == Rules::NORMAL) centre(tr(L"TOTAL: ") + std::to_wstring(ends[0] + ends[1]), 156, CYAN);
     if (net.state == Online::DONE && net.ready) centre(tr(L"EN ATTENTE DE TON AMI"), 220, CYAN);
     else { if (net.state == Online::DONE && net.friendReady) centre(tr(L"TON AMI VEUT REJOUER!"), 200, CYAN); button(tr(L"ENTRÉE POUR REJOUER"), 220, YELLOW, 13, blink()); }
     if (online && !net.ready) { centre(tr(L"← → TA COULEUR"), 244, rgb(c[net.me])); zone(48, 240, 24, 15, KEY, 0x25); zone(72, 240, 104, 15, KEY, 0x27); }
@@ -425,11 +419,12 @@ struct Menu {
     say(who.substr(0, 26), cx, Y - 32, YELLOW);
     if (t >= Pord::POINT + 45) centre(tr(mine ? L"ATTRAPE PAC-MAN !" : L"ÉCHAPPE À PORD !"), Y + 64, ink(WHITE));
   }
+  // me : le joueur de ce PC en ligne, -1 si les deux jouent ici.
   // Versus et Pastille Royale, par-dessus le jeu : annonce de la manche, resultat, manches gagnees et chronometre. c : couleurs des joueurs.
   void match(uint32_t* out, const namco_t* sys, const Match& k, int me, const std::wstring (&who)[2], const uint32_t (&c)[2], uint32_t (*ink)(uint32_t)) {
     auto put = [&](const std::wstring& s, int y, uint32_t col) { overlay(out, sys, s, y, ink(col)); };
     const std::wstring count = tr(L"MANCHE ") + std::to_wstring(k.round + 1) + L"/" + std::to_wstring(k.rounds);
-    if (k.stage == Match::ROUND && !k.live) { put(count, 112, YELLOW); if (k.duel()) put(tr(L"MANGE LA SUPER-PASTILLE !"), 184, WHITE); else put(tr(k.hunter() == me ? L"ATTRAPE PAC-MAN !" : L"ÉCHAPPE AUX FANTÔMES !"), 184, c[me]); }
+    if (k.stage == Match::ROUND && !k.live) { put(count, 112, YELLOW); if (k.duel()) put(tr(L"MANGE LA SUPER-PASTILLE !"), 184, WHITE); else if (me < 0) put(tr(L"FANTÔME: ") + who[k.hunter()], 184, c[k.hunter()]); else put(tr(k.hunter() == me ? L"ATTRAPE PAC-MAN !" : L"ÉCHAPPE AUX FANTÔMES !"), 184, c[me]); }
     if (k.frozen()) {
       if (k.versus()) put(tr(k.winner == k.hunter() ? L"LE FANTÔME A GAGNÉ !" : L"PAC-MAN A GAGNÉ !"), 112, c[k.winner & 1]);
       else if (k.winner == Match::NOBODY) put(tr(L"TEMPS ÉCOULÉ!"), 112, WHITE); else put(cut(who[k.winner], 14) + tr(L" GAGNE!"), 112, c[k.winner]);

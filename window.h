@@ -20,10 +20,12 @@ struct Surface {
 };
 #include "neon.h"
 #include "trail.h"
-struct Picture { const uint32_t *game = nullptr, *strip = nullptr; int stripW = 0; const uint32_t* ask = nullptr; Neon* fx = nullptr; struct Aura { float x = 0, y = 0; uint32_t rgb = 0; float power = 0; bool operator==(const Aura& o) const { return x == o.x && y == o.y && rgb == o.rgb && power == o.power; } } aura[2]; int auras = 0; const Trail* trails = nullptr; };   // trails : TRAILS rubans, ou rien   // game : 224x288, noir = transparent, octet haut = transparence ; strip : texte de 8 points de haut
+// Temps restant de la super-pastille, sous le plateau : part de 0 a 1, couleur, presence de 0 a 1, eclair des dernieres secondes.
+struct Gauge { float part = 0, show = 0; uint32_t rgb = 0; bool flash = false; bool operator==(const Gauge& o) const { return part == o.part && show == o.show && rgb == o.rgb && flash == o.flash; } };
+struct Picture { Gauge gauge; const uint32_t *game = nullptr, *strip = nullptr; int stripW = 0; const uint32_t* ask = nullptr; Neon* fx = nullptr; struct Aura { float x = 0, y = 0; uint32_t rgb = 0; float power = 0; bool operator==(const Aura& o) const { return x == o.x && y == o.y && rgb == o.rgb && power == o.power; } } aura[2]; int auras = 0; const Trail* trails = nullptr; };   // trails : TRAILS rubans, ou rien   // game : 224x288, noir = transparent, octet haut = transparence ; strip : texte de 8 points de haut
 
 struct View {
-  HWND h = 0; float s = 1, day = 0, veil = .5f, blur = .5f; volatile float behind = 0, busy_ = 0; int w = 0, ht = 0; bool live = true, shy = true, still = false, full = false, check = false; int checked = 0, wrong = 0; // live : le verre suit ce qui bouge derriere ; shy : absent des captures ; still : pas d'animation de fenetre
+  HWND h = 0; float s = 1, day = 0, veil = .5f, blur = .5f; volatile float behind = 0, busy_ = 0; int w = 0, ht = 0; bool solid = false, live = true, shy = true, still = false, full = false, check = false; int checked = 0, wrong = 0; // solid : mode performance, un fond opaque, sans photo du bureau, sans flou ni ombre ; live : le verre suit ce qui bouge derriere ; shy : absent des captures ; still : pas d'animation de fenetre
   Interface ui;
   int bar() const { return px(60); } int pad() const { return px(18); } int px(float v) const { return (int)std::lround(v * s); }
   bool ready() const { return h && main.c.p; } bool busy() const { return anim != STILL; } float corner() const { return full ? 0 : 22 * s; }
@@ -76,13 +78,13 @@ struct View {
     // On ne redessine que ce qui change : rien, quelques cases du jeu, ou tout.
     int k, x, y; area(k, x, y); uint64_t light = p.fx ? p.fx->key() : 0, look = ui.key(); auto mix = [&](uint64_t v) { look = (look ^ v) * 1099511628211ull; }; mix((uint64_t)(day * 1000)); mix(ui.set.quick); if (p.strip) for (int j = 0; j < 8; j++) for (int i = 0; i < p.stripW; i++) mix(p.strip[j * 224 + i]); if (p.ask) for (int i = 0; i < 224 * 288; i++) if (p.ask[i]) mix(p.ask[i] + (uint64_t)i * 4294967296ull);
     dirty.clear(); int tiles = 0; bool same = drawn && look == looked && w == bw && ht == bh; since += dt; const bool lately = light != lit || serial != based; if (lately && since >= .0155f) same = false; // le verre et la lumiere, les plus lourds, se refont 60 fois par seconde au plus
-    if (same) { tiles = changes(p.game, k, x, y); tiles += moved(p, k, x, y); }
+    if (same) { tiles = changes(p.game, k, x, y); tiles += moved(p, k, x, y); if (!(p.gauge == gauged)) { dirty.push_back(tube(k, x, y)); tiles++; } }
     for (auto& r : dirty) if (r.top < px(62) && r.right > w - px(175)) tiles = 9999; // sous la barre de boutons : tout redessiner
     if (same && !tiles) return; last = p; const bool open = ui.open.v > 0 || p.ask || ui.ask.v > 0;
     if (same && open) { idle += dt; if (idle < .045f) return; } idle = 0; // sous l'onglet ouvert, l'image du jeu suffit a 20 par seconde
     if (!same || open || tiles > 400) { { Perf::Span q(P_, Perf::COMPOSE); compose(p); } lit = light; looked = look; since = 0; Perf::Span q(P_, Perf::SHOW); main.show(h); }
     else { { Perf::Span q(P_, Perf::PART); for (auto& r : dirty) patch(p, r, k, x, y); } Perf::Span q(P_, Perf::SHOW); main.show(h, dirty); }
-    std::copy(p.game, p.game + 224 * 288, shown); std::copy(p.aura, p.aura + 2, lit_); lits = p.auras; for (int i = 0; i < TRAILS; i++) left[i] = p.trails ? p.trails[i] : Trail();
+    std::copy(p.game, p.game + 224 * 288, shown); std::copy(p.aura, p.aura + 2, lit_); lits = p.auras; gauged = p.gauge; for (int i = 0; i < TRAILS; i++) left[i] = p.trails ? p.trails[i] : Trail();
     if (check) { uint64_t l = lit, o = looked; std::vector<uint32_t> a(main.c.p, main.c.p + (size_t)w * ht); LONG had = based; if (serial == had && !lately) { compose(p); if (based == had) { checked++; if (memcmp(a.data(), main.c.p, a.size() * 4)) wrong++; } } lit = l; looked = o; } // essai : le dessin par morceaux doit donner exactement l'image complete
   }
   LRESULT hit(int sx, int sy) const { POINT p{sx, sy}; ScreenToClient(h, &p); int k, x, y; area(k, x, y); if (full || ui.asking() || ui.at(p.x, p.y) || pulled(p.x, p.y)) return HTCLIENT; return p.x >= x && p.y >= y && p.x < x + 224 * k && p.y < y + 288 * k ? HTCLIENT : HTCAPTION; }
@@ -99,7 +101,7 @@ struct View {
   void fullscreen() { if (busy()) return; if (still) { RECT r; GetWindowRect(h, &r); if (!full) back = r; jump(full ? back : monitor(false), !full); return; } RECT r; GetWindowRect(h, &r); if (full) stretch(back, false, .42f); else { back = r; stretch(monitor(false), true, .42f); } }
   // Changement de taille sans animation : le nouveau verre est prepare avant, pour ne pas clignoter.
   void jump(const RECT& r, bool fullAfter) {
-    int W = r.right - r.left, H = r.bottom - r.top; LONG was = serial; bool ok = photograph(r); full = fullAfter; if (ok) { EnterCriticalSection(&lock); feed.swap(photo); feedAt = r; feedOk = true; LeaveCriticalSection(&lock); SetEvent(wake); for (int i = 0; i < 60 && serial == was; i++) Sleep(5); }
+    int W = r.right - r.left, H = r.bottom - r.top; LONG was = serial; bool ok = !solid && photograph(r); full = fullAfter; if (ok) { EnterCriticalSection(&lock); feed.swap(photo); feedAt = r; feedOk = true; LeaveCriticalSection(&lock); SetEvent(wake); for (int i = 0; i < 60 && serial == was; i++) Sleep(5); }
     photo.clear(); SetWindowPos(h, 0, r.left, r.top, W, H, SWP_NOZORDER | SWP_NOACTIVATE); sized(); compose(last); main.show(h); SetEvent(wake);
   }
   // Reduire et rouvrir : vrai si l'animation s'en charge.
@@ -147,7 +149,19 @@ private:
       for (int Y = z.top; Y < z.bottom; Y++) { uint32_t* o = c.p + (size_t)Y * c.w; for (int X = z.left; X < z.right; X++) { int j = (int)(((X - X0) * (X - X0) + (Y - Y0) * (Y - Y0)) * to); if (j > 255) continue; int f = fall[j], g = 256 - f; uint32_t v = o[X]; o[X] = 0xFF000000 | ((v >> 16 & 255) * g + R * f) >> 8 << 16 | ((v >> 8 & 255) * g + G * f) >> 8 << 8 | ((v & 255) * g + B * f) >> 8; } } }
   }
   void patch(const Picture& p, const RECT& r, int k, int x, int y) {
-    Canvas& c = main.c; for (int j = r.top; j < r.bottom; j++) memcpy(c.p + (size_t)j * w + r.left, &base[(size_t)j * w + r.left], (size_t)(r.right - r.left) * 4); aura(c, p, k, x, y, r); shadow(c, p.game, x, y, k, &r); board(c, p.game, x, y, k, r);
+    Canvas& c = main.c; for (int j = r.top; j < r.bottom; j++) memcpy(c.p + (size_t)j * w + r.left, &base[(size_t)j * w + r.left], (size_t)(r.right - r.left) * 4); aura(c, p, k, x, y, r); shadow(c, p.game, x, y, k, &r); board(c, p.game, x, y, k, r); gauge(c, p.gauge, k, x, y, r);
+  }
+  // La jauge : une fine capsule dans la marge, sous le jeu, qui se vide vers la gauche.
+  Gauge gauged;
+  RECT tube(int k, int x, int y) const { const int W = 150 * k, H = px(8), top = y + 288 * k + (pad() - H) / 2; return {x + 112 * k - W / 2, top, x + 112 * k + W / 2, top + H}; }
+  void gauge(Canvas& c, const Gauge& g, int k, int x, int y, const RECT& r) const {
+    if (g.show <= 0) return; const RECT q = tube(k, x, y); RECT z; if (!IntersectRect(&z, &q, &r)) return; const float R = (q.bottom - q.top) / 2.f, W = (float)(q.right - q.left), full_ = 2 * R + (W - 2 * R) * g.part, on = std::min(1.f, g.part * 40);
+    // Part couverte d'un point par une capsule de longueur len, posee a gauche.
+    auto in = [&](float u, float v, float len) { const float a = std::max(0.f, std::max(R - u, u - (len - R))), d = std::sqrt(a * a + (v - R) * (v - R)); return std::min(1.f, std::max(0.f, R - d + .5f)); };
+    for (int Y = z.top; Y < z.bottom; Y++) for (int X = z.left; X < z.right; X++) {
+      const float u = X - q.left + .5f, v = Y - q.top + .5f; uint32_t& o = c.p[(size_t)Y * c.w + X]; if (float a = in(u, v, W); a > 0) o = Canvas::over(o, day > .5f ? 0x1A1838 : 0xFFFFFF, a * .16f * g.show);
+      if (float a = in(u, v, full_) * on; a > 0) o = Canvas::over(o, g.flash ? (day > .5f ? 0x34343F : 0xFFFFFF) : g.rgb, a * g.show);
+    }
   }
   // L'image du jeu, agrandie d'un nombre entier : chaque point allume devient un carre.
   void board(Canvas& c, const uint32_t* a, int x, int y, int k, const RECT& r) {
@@ -173,7 +187,7 @@ private:
   }
   // Petite ombre douce sous le plateau, de jour seulement.
   void shadow(Canvas& c, const uint32_t* a, int x, int y, int k, const RECT* only = nullptr) {
-    if (day < .05f) return; const int m = 2 * k, r = std::max(1, k * 2 / 3), dy = std::max(1, (int)std::lround(k * .9f));
+    if (solid || day < .05f) return; const int m = 2 * k, r = std::max(1, k * 2 / 3), dy = std::max(1, (int)std::lround(k * .9f));
     // Zone de l'ombre a dessiner, puis la meme avec la marge du flou.
     RECT z{x - m, y - m + dy, x + 224 * k + m, y + 288 * k + m + dy}; if (only) { z.left = std::max(z.left, only->left); z.top = std::max(z.top, only->top); z.right = std::min(z.right, only->right); z.bottom = std::min(z.bottom, only->bottom); } z.left = std::max<LONG>(z.left, 0); z.top = std::max<LONG>(z.top, 0); z.right = std::min<LONG>(z.right, c.w); z.bottom = std::min<LONG>(z.bottom, c.h); if (z.right <= z.left || z.bottom <= z.top) return;
     const int ox = z.left - r, oy = z.top - dy - r, W = z.right - z.left + 2 * r, H = z.bottom - z.top + 2 * r; mask.assign((size_t)W * H, 0); mask2.resize(mask.size());
@@ -186,15 +200,15 @@ private:
   void words(Canvas& c, const Picture& p, int x, int y, int k) { if (p.strip) { int q = std::max(std::min(2, k), k - 1); blit(c, p.strip, p.stripW, 8, 224, (float)(x + px(26)), y + 32 * s - 4 * q, (float)q); } }
   // Le verre et la lumiere, gardes d'une image a l'autre ; puis, par-dessus, l'ombre, le jeu et les boutons.
   void ground(const Picture& p, int k, int x, int y) {
-    size_t n = (size_t)w * ht; base.resize(n); bool ok = false; EnterCriticalSection(&lock); based = serial; if (front.size() == n && fw == w) { memcpy(base.data(), front.data(), n * 4); ok = true; } LeaveCriticalSection(&lock); bw = w; bh = ht;
-    if (!ok) { if (plainFor != veil || plainDay != day) { plain.veil = plainFor = veil; plain.day = plainDay = day; plain.plain(); } memcpy(base.data(), plain.out.data(), n * 4); }
+    size_t n = (size_t)w * ht; base.resize(n); bool ok = false; EnterCriticalSection(&lock); based = serial; if (!solid && front.size() == n && fw == w) { memcpy(base.data(), front.data(), n * 4); ok = true; } LeaveCriticalSection(&lock); bw = w; bh = ht;
+    if (!ok) { const float v = solid ? 1 : veil; if (plainFor != v || plainDay != day) { plain.veil = plainFor = v; plain.shade = solid; plain.day = plainDay = day; plain.plain(); } memcpy(base.data(), plain.out.data(), n * 4); }
     if (p.fx) { Perf::Span q(P_, Perf::NEON); Canvas b; b.p = base.data(); b.w = w; b.h = ht; p.fx->light(b, k, x, y); }
   }
   void compose(const Picture& p) {
-    if (!IsIconic(h)) GetWindowRect(h, &home); last = p; Canvas& c = main.c; int k, x, y; area(k, x, y); uint64_t now = p.fx ? p.fx->key() : 0; if (now != grounded || based != serial || bw != w || bh != ht || groundDay != day || (now >> 63)) { ground(p, k, x, y); grounded = now; groundDay = day; }
-    memcpy(c.p, base.data(), base.size() * 4); aura(c, p, k, x, y, {0, 0, w, ht}); shadow(c, p.game, x, y, k); board(c, p.game, x, y, k, {0, 0, w, ht}); words(c, p, 0, 0, k); ui.gk = k; ui.gx = x; ui.gy = y; { Perf::Span q(P_, Perf::UI_); ui.draw(c, 0, 0, w, ht, corner()); } if (p.ask) blit(c, p.ask, 224, 288, 224, (float)x, (float)y, (float)k); drawn = true; lit = looked = 0;
+    if (!IsIconic(h)) GetWindowRect(h, &home); last = p; Canvas& c = main.c; int k, x, y; area(k, x, y); uint64_t now = p.fx ? p.fx->key() : 0; if (now != grounded || based != serial || bw != w || bh != ht || groundDay != day || groundSolid != solid || (now >> 63)) { ground(p, k, x, y); grounded = now; groundDay = day; groundSolid = solid; }
+    memcpy(c.p, base.data(), base.size() * 4); aura(c, p, k, x, y, {0, 0, w, ht}); shadow(c, p.game, x, y, k); board(c, p.game, x, y, k, {0, 0, w, ht}); gauge(c, p.gauge, k, x, y, {0, 0, w, ht}); words(c, p, 0, 0, k); ui.gk = k; ui.gx = x; ui.gy = y; { Perf::Span q(P_, Perf::UI_); ui.draw(c, 0, 0, w, ht, corner()); } if (p.ask) blit(c, p.ask, 224, 288, 224, (float)x, (float)y, (float)k); drawn = true; lit = looked = 0;
   }
-  uint64_t grounded = 0; float groundDay = -1;
+  uint64_t grounded = 0; float groundDay = -1; bool groundSolid = false;
 
   // ---- animations : une fenetre de passage dessine le mouvement, la vraie est masquee pendant ce temps
   bool photograph(const RECT& r) {  // le bureau sans le jeu
@@ -256,7 +270,8 @@ private:
     double next = 0, quiet = 0, moveAt = 0; RECT placed{};
     while (!stop) {
       const bool follow = live && !full; // en plein ecran, une photo coute trop cher pour etre refaite sans arret
-      bool woken = WaitForSingleObject(wake, 30) == WAIT_OBJECT_0; if (stop) break; bool fed = false; RECT r; EnterCriticalSection(&lock); float v = veil, d = day, b = blur; if (feedOk) { given.swap(feed); r = feedAt; fed = true; } LeaveCriticalSection(&lock);
+      bool woken = WaitForSingleObject(wake, solid ? 250 : 30) == WAIT_OBJECT_0; if (stop) break; bool fed = false; RECT r; EnterCriticalSection(&lock); float v = veil, d = day, b = blur; if (feedOk) { given.swap(feed); r = feedAt; fed = true; } LeaveCriticalSection(&lock);
+      if (solid) { if (hidden) hide(false); v0 = -1; next = 0; continue; } // fond opaque : rien a photographier, donc rien a cacher aux captures
       bool changed = v != v0 || d != d0 || b != b0; float rad;
       if (fed) { seen.swap(given); rad = corner(); }
       else {

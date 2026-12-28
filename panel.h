@@ -23,7 +23,7 @@ struct Interface {
   float slide(int id, int x) const { for (auto& b : boxes) if (b.id == id) return clamp01((x - b.x - b.h / 2) / (b.w - b.h)); return 0; }
 
   void step(float dt) {
-    t += dt; open.step(dt, 330, open.to ? 27 : 36); ask.step(dt, 360, 34); pill.to = set.quick ? 0.f : (float)set.neon; pill.step(dt, 420, 34); knob.to = set.shy ? 0 : 1; knob.step(dt, 420, 34); fast.to = set.quick; fast.step(dt, 420, 34); flow.to = set.moves && !set.quick; flow.step(dt, 420, 34);
+    t += dt; open.step(dt, 330, open.to ? 27 : 36); ask.step(dt, 360, 34); pill.to = set.quick ? 0.f : (float)set.neon; pill.step(dt, 420, 34); knob.to = set.shy && !set.quick ? 0 : 1; knob.step(dt, 420, 34); fast.to = set.quick; fast.step(dt, 420, 34); flow.to = set.moves && !set.quick; flow.step(dt, 420, 34);
     for (int i = 0; i < COUNT; i++) { float to = hot == i || drag == i || (i == GEAR && opened()) || (asking() && choice == i) ? 1.f : 0.f; glow[i] += (to - glow[i]) * std::min(1.f, dt * 16); if (std::fabs(to - glow[i]) < .004f) glow[i] = to; }
   }
   // Resume de tout ce qui se voit : tant qu'il ne change pas, inutile de redessiner.
@@ -57,7 +57,7 @@ private:
   void add(float x, float y, float w, float h, int id) { boxes.push_back({x, y, w, h, id}); }
   // Morceau de verre pose sur ce qui est deja dessine.
   void pane(Canvas& c, Glass& g, float fx, float fy, float fw, float fh, float r, float veil, float fade, float dayness = -1) {
-    if (set.quick) { c.round(fx, fy, fw, fh, r, day > .5f ? 0xF1F1F5 : 0x1D1D23, (open.v > 0 ? .96f : .72f) * fade, 0, g.curve); return; } // mode performance : un fond uni
+    if (set.quick) { c.round(fx, fy, fw, fh, r, day > .5f ? 0xF1F1F5 : 0x1D1D23, fade, 0, g.curve); return; } // mode performance : un fond uni et opaque
     int x = (int)std::lround(fx), y = (int)std::lround(fy), w = (int)std::lround(fw), h = (int)std::lround(fh); if (w < 4 || h < 4) return; under.resize((size_t)w * h);
     if (day > .3f && dayness < 0) for (int i = 1; i <= 5; i++) c.round(fx - i * s, fy + (2 - i) * s + 2 * s, fw + 2 * i * s, fh + 2 * i * s, r + i * s, 0x20203A, .022f * fade * day, 0, g.curve);
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) { int X = std::min(c.w - 1, std::max(0, x + i)), Y = std::min(c.h - 1, std::max(0, y + j)); under[(size_t)j * w + i] = c.p[(size_t)Y * c.w + X]; }
@@ -66,20 +66,21 @@ private:
     g.bevel = 15; g.bend = 20; g.veil = veil; g.day = dayness < 0 ? day : dayness; g.prepare(w, h, s, std::min(r, h / 2.f)); g.source(under.data(), w, h, s, 2.2f); g.render(); }
     for (int j = 0; j < h; j++) { int Y = y + j; if (Y < 0 || Y >= c.h) continue; for (int i = 0; i < w; i++) { int X = x + i; uint32_t v = g.out[(size_t)j * w + i]; if (X < 0 || X >= c.w || !(v >> 24)) continue; uint32_t& d = c.p[(size_t)Y * c.w + X]; if (fade < 1) v = Glass::mul(v, (int)(255 * fade)); uint32_t k = v >> 24; d = k == 255 ? v : v + Glass::mul(d, 255 - k); } }
   }
-  void slider(Canvas& c, float x, float y, float w, float v, Icon::Id icon, int id, float a) {
+  void slider(Canvas& c, float x, float y, float w, float v, Icon::Id icon, int id, float a, bool free = true) {
     const float H = 42 * s; c.round(x, y, w, H, H / 2, ink(), (day > .5f ? .11f : .13f) * a); float f = H + (w - H) * v;
     if (day > .5f) c.round(x, y + 1.5f * s, f, H, H / 2, 0x000020, .10f * a);
-    c.round(x, y, f, H, H / 2, 0xFFFFFF, (.86f + .14f * glow[id]) * a); Icon::draw(c, icon, x + H / 2, y + H / 2, s, 0x26252B, .9f * a); add(x, y, w, H, id);
+    c.round(x, y, f, H, H / 2, 0xFFFFFF, (.86f + .14f * glow[id]) * a); Icon::draw(c, icon, x + H / 2, y + H / 2, s, 0x26252B, .9f * a); if (free) add(x, y, w, H, id);
   }
   void knobButton(Canvas& c, float x, float y, Icon::Id icon, int id, float a, bool free = true) { const float D = 42 * s; if (day > .5f) c.round(x, y + 1.5f * s, D, D, D / 2, 0x000020, .10f * a); c.round(x, y, D, D, D / 2, 0xFFFFFF, (.86f + .14f * glow[id]) * a); Icon::draw(c, icon, x + D / 2 + (icon == Icon::SPEAKER ? -1.5f * s : icon == Icon::ECHO ? -.5f * s : 0), y + D / 2, icon == Icon::ECHO ? s * .92f : s, 0x26252B, .92f * a); if (free) add(x, y, D, D, id); }
   void content(Canvas& c, float x, float y, float a) {
     const uint32_t I = ink(); const float L = 20 * s, R = (PW - 20) * s; auto T = [&](const std::wstring& m, float px, float py, float size, float k, int al = 0, bool b = false) { c.text(b ? bold() : medium(), size * s, m, x + px, y + py * s, I, a * k, al); };
     T(tr(L"Réglages"), L, 32, 16.5f, 1, 0, true);
     const wchar_t *const theme[] = {tr(L"Fond automatique"), tr(L"Fond clair"), tr(L"Fond sombre")}, *const audio[] = {tr(L"Son normal"), tr(L"Son 3D"), tr(L"Son 3D acoustique")}; static const Icon::Id ti[] = {Icon::AUTO, Icon::SUN, Icon::MOON}, ai[] = {Icon::SPEAKER, Icon::SPACE, Icon::ECHO};
-    T(theme[set.theme], L, 66, 13.5f, .95f); T(std::wstring(tr(L"Opacité ")) + std::to_wstring((int)std::lround((1 - set.bright) * 100)) + L"\u00A0%", R, 66, 13.5f, .62f, 2);
-    slider(c, x + L, y + 75 * s, 244 * s, set.bright, Icon::SUN, BRIGHT, a); knobButton(c, x + R - 42 * s, y + 75 * s, ti[set.theme], THEME, a);
-    T(set.smart ? tr(L"Flou automatique") : tr(L"Flou"), L, 138, 13.5f, .95f); T(blur < .015f ? std::wstring(tr(L"Net")) : std::to_wstring((int)std::lround(blur * 100)) + L"\u00A0%", R, 138, 13.5f, .62f, 2);
-    slider(c, x + L, y + 147 * s, 244 * s, blur, Icon::DROP, BLUR, a); knobButton(c, x + R - 42 * s, y + 147 * s, Icon::WAND, SMART, a * (set.smart ? 1 : .55f));
+    const bool glass = !set.quick; const float dull = glass ? 1 : .4f; // mode performance : fond opaque, donc ni opacite ni flou a regler
+    T(theme[set.theme], L, 66, 13.5f, .95f); T(std::wstring(tr(L"Opacité ")) + std::to_wstring(glass ? (int)std::lround((1 - set.bright) * 100) : 100) + L"\u00A0%", R, 66, 13.5f, .62f * dull, 2);
+    slider(c, x + L, y + 75 * s, 244 * s, glass ? set.bright : 0, Icon::SUN, BRIGHT, a * dull, glass); knobButton(c, x + R - 42 * s, y + 75 * s, ti[set.theme], THEME, a);
+    T(set.smart && glass ? tr(L"Flou automatique") : tr(L"Flou"), L, 138, 13.5f, .95f * dull); T(!glass ? std::wstring(tr(L"Coupé")) : blur < .015f ? std::wstring(tr(L"Net")) : std::to_wstring((int)std::lround(blur * 100)) + L"\u00A0%", R, 138, 13.5f, .62f * dull, 2);
+    slider(c, x + L, y + 147 * s, 244 * s, glass ? blur : 0, Icon::DROP, BLUR, a * dull, glass); knobButton(c, x + R - 42 * s, y + 147 * s, Icon::WAND, SMART, a * (!glass ? .4f : set.smart ? 1 : .55f), glass);
     T(audio[set.heard()], L, 210, 13.5f, .95f); T(set.volume <= 0 ? std::wstring(tr(L"Coupé")) : std::to_wstring((int)std::lround(set.volume * 100)) + L"\u00A0%", R, 210, 13.5f, .62f, 2);
     slider(c, x + L, y + 219 * s, 244 * s, set.volume, Icon::NOTE, VOLUME, a); knobButton(c, x + R - 42 * s, y + 219 * s, ai[set.heard()], AUDIO, a * (set.quick ? .4f : 1), !set.quick);
     const float full = a; a *= set.quick ? .4f : 1; T(tr(L"Néon"), L, 294, 13.5f, .95f); const wchar_t* const level[] = {tr(L"Coupé"), tr(L"Doux"), tr(L"Fort")}; float nw = 70 * s, nx = x + R - 3 * nw, ny = y + 274 * s; c.round(nx, ny, 3 * nw, 30 * s, 15 * s, I, (day > .5f ? .11f : .13f) * a); c.round(nx + 2 * s + pill.v * nw, ny + 2 * s, nw - 4 * s, 26 * s, 13 * s, 0xFFFFFF, .92f * a);
@@ -100,7 +101,7 @@ private:
       for (int i = 0; i < 2; i++) { float q = i ? 1 : -1, u = sx + (i ? w - 13 * s : 13 * s); if (glow[LANG0 + i] > 0) c.round(u - 11 * s, m - 11 * s, 22 * s, 22 * s, 11 * s, I, .16f * glow[LANG0 + i] * a); Icon::draw(c, i ? Icon::NEXT : Icon::PREV, u + q * .5f * s, m, s, I, .85f * a); add(i ? sx + w / 2 : sx, sy - 3 * s, w / 2, 32 * s, LANG0 + i); } }
     toggle(tr(L"Mode performance"), 485, fast.v, QUICK, 1); { const bool free = hz > SLOW + 1; const float b = a * (free ? 1 : .4f); /* ecran a 30 Hz ou moins : rien a limiter, le curseur est grise */ T(tr(L"Images par seconde"), L, 517, 13.5f, free ? .95f : .38f); const float w = 118 * s, H = 24 * s, sx = x + R - w, sy = y + 500 * s, f = H + (w - H) * (free ? clamp01((limit() - SLOW) / (float)(hz - SLOW)) : 1); T(std::to_wstring(limit()), R - w - 10 * s, 517, 13.5f, free ? .62f : .25f, 2);
       c.round(sx, sy, w, H, H / 2, I, (day > .5f ? .11f : .13f) * b); if (day > .5f) c.round(sx, sy + 1.5f * s, f, H, H / 2, 0x000020, .10f * b); c.round(sx, sy, f, H, H / 2, 0xFFFFFF, (.86f + .14f * glow[FPS]) * b); if (free) add(sx, sy, w, H, FPS); }
-    toggle(tr(L"Animations de la fenêtre"), 549, flow.v, MOVES, 1 - .65f * clamp01(fast.v)); toggle(tr(L"Visible sur les captures d'écran"), 581, knob.v, SHY, 1);
+    toggle(tr(L"Animations de la fenêtre"), 549, flow.v, MOVES, 1 - .65f * clamp01(fast.v)); toggle(tr(L"Visible sur les captures d'écran"), 581, knob.v, SHY, 1 - .65f * clamp01(fast.v));
     T(news, L, 613, 13.5f, .95f); float uw = 84 * s, ux = x + R - uw, uy = y + 593 * s; bool can = !action.empty(); c.round(ux, uy, uw, 30 * s, 15 * s, I, (.13f + .10f * (can ? glow[UPDATE] : 0)) * a); c.text(medium(), 12.5f * s, can ? action : L"…", ux + uw / 2, uy + 19.5f * s, I, .95f * a, 1); if (can) add(ux, uy, uw, 30 * s, UPDATE);
   }
   void card(Canvas& c, int x, int y, int w, int h, float radius, float q) {
