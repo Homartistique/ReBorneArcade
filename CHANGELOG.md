@@ -1,6 +1,6 @@
 # Patch notes
 
-## 1.3.0 (en préparation)
+## 1.3.0 (28 décembre 2026)
 Nouveau menu Solo, Multi, En ligne, et trois modes à deux avec leurs réglages, en ligne ou sur le même PC.
 New Solo, Multi, Online menu, and three two-player modes with their own settings, online or on one PC.
 

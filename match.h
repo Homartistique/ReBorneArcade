@@ -23,7 +23,7 @@ struct Rules {
 struct Match {
   enum Stage : uint8_t { NONE, ROUND, RESULT, OVER };
   // En images de la borne (60,6 par seconde).
-  enum { RESULT_END = 170, LIMIT = 7272, BUMP = 14, FRIGHT = 0x3C0, BOARD = 241 };
+  enum { RESULT_END = 170, LIMIT = 7272, BUMP = 14, FRIGHT = 0x3C0, BOARD = 241, DRAG = 8 };                // DRAG : sous la super-pastille de l'autre, on perd un pas sur huit
   static constexpr uint8_t NOBODY = 2;
   uint8_t mode = Rules::NORMAL, rounds = 0, ghosts = 0, stage = NONE;
   uint8_t round = 0, live = 0, wins[2] = {}, winner = NOBODY;     // winner : gagnant de la manche qui vient de finir

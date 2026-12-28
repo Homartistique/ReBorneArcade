@@ -181,7 +181,7 @@ struct Duo {
     static const uint16_t v[4] = {0x4D08, 0x4D09, 0x4D39, 0x4D3A}; for (int i = 0; i < 4; i++) { k.hid[i] = ram(v[i]); ram(v[i]) = 0xF8; } k.hidden = true;
   }
   void unhide() { Match& k = s.match; if (!k.hidden) return; k.hidden = false; static const uint16_t v[4] = {0x4D08, 0x4D09, 0x4D39, 0x4D3A}; for (int i = 0; i < 4; i++) ram(v[i]) = k.hid[i]; }
-  // Le joueur sans pouvoir perd un pas sur quatre.
+  // Le joueur sans pouvoir perd un pas sur huit.
   bool drag(int e) const { return weak(e) && !s.match.slow; }
   void brake(int e) { if (!drag(e)) return; const uint16_t* v = vars(); cover(); for (int i = 0; i < DuoState::N; i++) still[i] = ram(v[i]); }
   void release(int e) { if (!drag(e)) return; const uint16_t* v = vars(); for (int i = 0; i < DuoState::N; i++) ram(v[i]) = still[i]; uncover(); }
@@ -190,7 +190,7 @@ struct Duo {
     if (n == 7) { use(false); ram(0x4E09) = 0; if (!ram(0x4DA6)) k.power = 0; hide(0); }
     else if (n == 5) { unhide(); use(true); ram(0x4E09) = 1; hide(1); }
     else if (n == 6) { unhide(); ram(0x4E09) = 0; if (!ram(0x4DA4) && !ram(0x4DA5)) { use(false); touch(); } aim(); }
-    else if (n == 0) { use(false); ram(0x4E09) = 0; if (s.fresh) refresh(); banish(); k.slow = (k.slow + 1) & 3; mark(); watch(); brake(0); }
+    else if (n == 0) { use(false); ram(0x4E09) = 0; if (s.fresh) refresh(); banish(); k.slow = (k.slow + 1) % Match::DRAG; mark(); watch(); brake(0); }
     else if (n == 1) { release(0); took(0); if (!k.power && collide()) bounce(); use(true); ram(0x4E09) = 1; mark(); watch(); brake(1); }
     else if (n == 2) { release(1); took(1); if (!k.power && collide()) bounce(); use(false); ram(0x4E09) = 0; aim(); banish(); }
   }
