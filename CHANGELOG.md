@@ -11,6 +11,7 @@ New Solo, Multi, Online menu, and three two-player modes with their own settings
 - Une barre sous le labyrinthe montre le temps restant de la super-pastille.
 - Mode performance : fond opaque, sans flou, transparence ni ombre. Opacité, flou et captures d'écran sont grisés.
 - Les boutons en haut à droite sont dessinés en gros pixels.
+- Corrigé : en passant en plein écran, une image figée du jeu pouvait rester dans le fond.
 
 - Partie normale : difficulté, vitesse, nombre de vies et niveau de départ au choix.
 - Versus : un joueur est Pac-Man, l'autre dirige un fantôme, aidé par un à trois fantômes. Les rôles s'échangent à chaque manche, de 2 à 10 manches.

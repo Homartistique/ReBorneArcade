@@ -63,6 +63,7 @@ Place à l'écran : `x = 240 - x mémoire`, `y = y mémoire + 16`. À deux : `G.
 | Barre de la super-pastille | `fuel` dans `main.cpp`, `gauge` dans `window.h` ; variable JAUGE en version TEST |
 | Mode performance : fond opaque | `View::solid` dans `window.h` |
 | Bug du fond manquant au lancement : tout dessin fait avant que la fenêtre soit visible est perdu | `View::lost` redemande une image entière (après `ShowWindow` et dans `WM_PAINT`) |
+| Photo du bureau sans le jeu dedans | verrou `shot` dans `window.h` ; variable PHOTO en version TEST : compte dans `photo.txt` |
 | Boutons du haut en gros pixels | `Icon::pixels` dans `ui.h` ; les autres icônes des réglages : `Icon::draw` |
 
 ## Étapes entre deux niveaux (4E04)

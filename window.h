@@ -41,7 +41,7 @@ struct View {
     return h;
   }
   HWND create(HINSTANCE i, const wchar_t* cls, const wchar_t* title) {
-    inst = i; HDC d = GetDC(0); s = std::max(1.f, GetDeviceCaps(d, LOGPIXELSX) / 96.f); ReleaseDC(0, d); ui.s = s; InitializeCriticalSection(&lock);
+    inst = i; HDC d = GetDC(0); s = std::max(1.f, GetDeviceCaps(d, LOGPIXELSX) / 96.f); ReleaseDC(0, d); ui.s = s; InitializeCriticalSection(&lock); InitializeCriticalSection(&shot);
     RECT a; SystemParametersInfoW(SPI_GETWORKAREA, 0, &a, 0); int k = best(a), W = wide(k), H = tall(k), x = (a.left + a.right - W) / 2, y = (a.top + a.bottom - H) / 2;
     WNDCLASSW o{}; o.lpfnWndProc = DefWindowProcW; o.hInstance = i; o.lpszClassName = L"PacManAnimation"; RegisterClassW(&o);
     h = make(i, cls, title, WS_EX_APPWINDOW, WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, {x, y, x + W, y + H});
@@ -174,7 +174,9 @@ private:
   }
   enum { STILL, STRETCH, OUT_, IN_ }; int anim = STILL; float at = 0, span = 1; RECT from{}, to{}, zone{}, back{}, target{}, home{}; HINSTANCE inst = 0; HWND veilWindow = 0; Surface main, over; Glass plain, big; bool bigOk = false, shaped = false; float plainFor = -1, plainDay = -1; int pull = 0;
   Picture last{}; std::vector<uint32_t> photo, shade, line; std::vector<uint8_t> mask, mask2;
-  CRITICAL_SECTION lock; std::vector<uint32_t> front, feed; RECT feedAt{}; bool feedOk = false, fresh = false; int fw = 0; HANDLE thread[2] = {}, wake = 0, seek = 0; volatile bool refresh = false, stop = false, can = true, hidden = false; bool hasTarget = false;
+  // shot : une seule photo du bureau a la fois, de l'instant ou la fenetre se cache jusqu'a la fin de la copie. Sinon l'autre fil peut la rendre visible entre les deux, et le jeu se retrouve dans son propre fond.
+  CRITICAL_SECTION shot; struct Shooting { CRITICAL_SECTION& c; Shooting(CRITICAL_SECTION& c) : c(c) { EnterCriticalSection(&c); } ~Shooting() { LeaveCriticalSection(&c); } };
+  CRITICAL_SECTION lock; std::vector<uint32_t> front, feed; RECT feedAt{}; bool feedOk = false, fresh = false; int fw = 0; HANDLE thread[2] = {}, wake = 0, seek = 0; volatile bool refresh = false, stop = false, can = true, hidden = false; bool hasTarget = false, veilHidden = false;
   int least() const { int k = 1; while (wide(k) < 380 * s) k++; return k; }
   int best(const RECT& a) const { int k = 1; while (tall(k + 1) <= (a.bottom - a.top) * 96 / 100 && wide(k + 1) <= a.right - a.left) k++; return k; }
   RECT monitor(bool work) const { MONITORINFO m{}; m.cbSize = sizeof m; GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &m); return work ? m.rcWork : m.rcMonitor; }
@@ -213,10 +215,10 @@ private:
 
   // ---- animations : une fenetre de passage dessine le mouvement, la vraie est masquee pendant ce temps
   bool photograph(const RECT& r) {  // le bureau sans le jeu
-    int W = r.right - r.left, H = r.bottom - r.top; photo.clear(); if (!can || !hide(true)) return false;
-    Surface m; m.size(W, H); if (!m.c.p) return false; bool ok = copy(m.dc, r); GdiFlush(); if (ok) photo.assign(m.c.p, m.c.p + (size_t)W * H); m.free(); return ok;
+    int W = r.right - r.left, H = r.bottom - r.top; photo.clear(); Surface m; Shooting one(shot); if (!can || !hide(true)) return false;
+    m.size(W, H); if (!m.c.p) return false; bool ok = copy(m.dc, r); GdiFlush(); if (ok) photo.assign(m.c.p, m.c.p + (size_t)W * H); m.free(); return ok;
   }
-  void curtain(const RECT& r) { zone = r; if (veilWindow) DestroyWindow(veilWindow); veilWindow = make(inst, L"PacManAnimation", L"", WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TRANSPARENT, WS_POPUP, r); if (hidden) SetWindowDisplayAffinity(veilWindow, WDA_EXCLUDEFROMCAPTURE); over.size(r.right - r.left, r.bottom - r.top); fresh = true; }
+  void curtain(const RECT& r) { zone = r; if (veilWindow) DestroyWindow(veilWindow); veilWindow = make(inst, L"PacManAnimation", L"", WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TRANSPARENT, WS_POPUP, r); veilHidden = hidden; if (veilHidden) SetWindowDisplayAffinity(veilWindow, WDA_EXCLUDEFROMCAPTURE); over.size(r.right - r.left, r.bottom - r.top); fresh = true; }
   void stretch(RECT r, bool fullAfter, float time) {
     if (busy()) return; GetWindowRect(h, &from); to = r; RECT u; UnionRect(&u, &from, &to); bigOk = photograph(u); int W = u.right - u.left, H = u.bottom - u.top;
     if (bigOk) { big.source(photo.data(), W, H, s, Glass::fogOf(blur), Glass::cleanOf(blur)); int a = to.right - to.left, b = to.bottom - to.top; std::vector<uint32_t> f((size_t)a * b); for (int y = 0; y < b; y++) memcpy(&f[(size_t)y * a], &photo[(size_t)(y + to.top - u.top) * W + (to.left - u.left)], a * 4); EnterCriticalSection(&lock); feed.swap(f); feedAt = to; feedOk = true; LeaveCriticalSection(&lock); }
@@ -246,6 +248,7 @@ private:
     if (at < 1) return; bool wait = false; if (anim == STRETCH && bigOk && at < 1.8f) { EnterCriticalSection(&lock); wait = feedOk || front.size() != (size_t)w * ht || fw != w; LeaveCriticalSection(&lock); } if (!wait) finish();
   }
   void finish() {
+    Shooting none(shot); // pas de photo tant que la fenetre de passage est a l'ecran
     int was = anim; anim = STILL; if (was == OUT_) ShowWindow(h, SW_MINIMIZE); else { compose(last); main.show(h); } cloak(false); DwmFlush(); if (veilWindow) { DestroyWindow(veilWindow); veilWindow = 0; } over.free(); photo.clear(); photo.shrink_to_fit(); SetEvent(wake); if (was == IN_) button();
   }
 
@@ -254,11 +257,19 @@ private:
     bool ok = true, wait = false; EnterCriticalSection(&lock);
 #ifndef TEST
     if (on != hidden) { ok = SetWindowDisplayAffinity(h, on ? WDA_EXCLUDEFROMCAPTURE : 0); wait = ok && on; }
+#else
+    if (on && !hidden) wait = true;
 #endif
-    if (ok) hidden = on; LeaveCriticalSection(&lock); if (wait) { DwmFlush(); DwmFlush(); } return ok; // l'attente se fait sans bloquer le dessin
+    if (ok) hidden = on; LeaveCriticalSection(&lock); if (wait) { DwmFlush(); DwmFlush(); 
+#ifdef TEST
+      Sleep(33); // Wine n'attend pas l'ecran
+#endif
+    } return ok; // l'attente se fait sans bloquer le dessin
   }
   bool copy(HDC to, const RECT& r) {
 #ifdef TEST
+    // Essai PHOTO : combien de photos du bureau prises alors que le jeu y serait visible.
+    if (getenv("PHOTO")) { static volatile LONG all = 0, bad = 0; InterlockedIncrement(&all); if (!hidden || (veilWindow && !veilHidden)) InterlockedIncrement(&bad); if (FILE* f = fopen("photo.txt", "w")) { fprintf(f, "%ld photos, %ld avec le jeu dedans\n", all, bad); fclose(f); } }
     static HDC fdc = 0; if (!fdc) { fdc = CreateCompatibleDC(0); HBITMAP f = (HBITMAP)LoadImageW(0, L"fond.bmp", IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE | LR_CREATEDIBSECTION); if (!f) return false; SelectObject(fdc, f); }
     int slip = check && checked > 1500 && checked < 2300 ? GetTickCount() / 40 % 90 : 0; return BitBlt(to, 0, 0, r.right - r.left, r.bottom - r.top, fdc, r.left - slip, r.top, SRCCOPY);
 #else
@@ -272,16 +283,16 @@ private:
     while (!stop) {
       const bool follow = live && !full; // en plein ecran, une photo coute trop cher pour etre refaite sans arret
       bool woken = WaitForSingleObject(wake, solid ? 250 : 30) == WAIT_OBJECT_0; if (stop) break; bool fed = false; RECT r; EnterCriticalSection(&lock); float v = veil, d = day, b = blur; if (feedOk) { given.swap(feed); r = feedAt; fed = true; } LeaveCriticalSection(&lock);
-      if (solid) { if (hidden) hide(false); v0 = -1; next = 0; continue; } // fond opaque : rien a photographier, donc rien a cacher aux captures
+      if (solid) { if (hidden) { Shooting one(shot); hide(false); } v0 = -1; next = 0; continue; } // fond opaque : rien a photographier, donc rien a cacher aux captures
       bool changed = v != v0 || d != d0 || b != b0; float rad;
       if (fed) { seen.swap(given); rad = corner(); }
       else {
         if (busy() || !can || IsIconic(h) || !IsWindowVisible(h) || !GetWindowRect(h, &r)) continue; int W = r.right - r.left, H = r.bottom - r.top; if (W < 8 || H < 8) continue; rad = corner();
         double t = Perf::now(); if (!EqualRect(&r, &placed)) { placed = r; moveAt = t; } bool moved = !EqualRect(&r, &seenAt); if (!follow && moved && seen.size() && !woken && t - moveAt < 120 && W == seenAt.right - seenAt.left) continue; // sans suivi, on attend la fin du deplacement
-        bool due = moved || (follow && t >= next) || (!follow && refresh); if (due) { refresh = false;
+        bool due = moved || (follow && t >= next) || (!follow && refresh); if (due) { Shooting one(shot); if (busy()) continue; refresh = false;
           if (!hide(true)) { can = false; continue; } // Windows trop ancien : on garde le voile transparent
           m.size(W, H); { Perf::Span q(P_, Perf::GRAB); if (!m.c.p || !copy(m.dc, r)) continue; GdiFlush(); } if (busy()) continue; double cost = Perf::now() - t; size_t n = (size_t)W * H; bool same = seen.size() == n && !memcmp(seen.data(), m.c.p, n * 4); if (!same) quiet = t; next = t + std::max(cost * 8, t - quiet > 500 ? 250. : 50.); if (same) { seenAt = r; if (!changed) continue; } else { seen.assign(m.c.p, m.c.p + n); fed = true; }
-        if (!shy) hide(false); } else { if (hidden != shy) hide(shy); if (!changed) continue; }
+        if (!shy) hide(false); } else { if (hidden != shy) { Shooting one(shot); if (!busy()) hide(shy); } if (!changed) continue; }
       }
       int W = r.right - r.left, H = r.bottom - r.top; seenAt = r; if (seen.size() != (size_t)W * H) continue; g.prepare(W, H, s, rad); if (fed || !g.sourced(W, H) || r0 != rad || b != b0) { Perf::Span q(P_, Perf::BLUR); g.source(seen.data(), W, H, s, Glass::fogOf(b), Glass::cleanOf(b)); float mean = 0, busy = 0; g.study(mean, busy); behind = mean; busy_ = busy; b0 = b; } g.veil = v0 = v; g.day = d0 = d; r0 = rad; { Perf::Span q(P_, Perf::GLASS); g.render(); }
       EnterCriticalSection(&lock); front.swap(g.out); fw = W; feedOk = false; serial++; LeaveCriticalSection(&lock); g.out.resize((size_t)W * H);
