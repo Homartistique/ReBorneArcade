@@ -151,6 +151,10 @@ struct Game {
   void redraw() { namco_decode(m); }
   int score(int p) { int v = 0; for (int i = 2; i >= 0; i--) { int b = ram(0x4E80 + p * 4 + i); v = v * 100 + (b >> 4) * 10 + (b & 15); } return v; }
 
+  // Partie en solo : pas fixes, pour qu'une demo se rejoue a l'identique (demo.h). a : 1 haut, 2 gauche, 4 droite, 8 bas.
+  static constexpr int QUANTUM = 1000;           // microsecondes de la borne
+  void tick(uint8_t a) { if (first && ram(0x4E00) == PLAY && ram(0x4E04) == 1) ram(0x4E13) = (uint8_t)first; apply(); namco_input_clear(m, ~0u); m->in0 |= Duo::stick(a); namco_exec(m, QUANTUM); }
+
   void run(int ms) { for (int i = 0; i < ms; i++) namco_exec(m, 1000); }
 
   // 1.0 = vitesse de la borne. Seul le jeu lui-meme change de vitesse : la musique de debut, la mort et les intermedes
@@ -190,9 +194,10 @@ struct Game {
     int cut = n / 12 > 1 ? n / 12 : 1; if (n > 4) for (int c = 0; c < cut; c++) { int b = at[(2 * c + 1) * n / (2 * cut)]; p[b >> 3] &= ~(1 << (b & 7)); }
   }
 
-  // Piece + bouton de depart, en avance rapide, jusqu'a la musique de debut.
-  bool start(int players, bool easy, bool together = false, const Rules* rules = nullptr) {
-    setEasy(easy); duo.enable(together); silent = true; first = 0;
+  // Piece + bouton de depart, en avance rapide, jusqu'a la musique de debut. level : niveau de depart en solo.
+  bool start(int players, bool easy, bool together = false, const Rules* rules = nullptr, int level = 1) {
+    setEasy(easy); duo.enable(together); silent = true; first = level - 1;
+    if (first) { duo.s.match.start = ram(0x4E73); ram(0x4E73) = (uint8_t)difficulty(first); } // la borne doit repartir de pristine ensuite
     if (rules) {
       Match& k = duo.s.match; k.start = ram(0x4E73); k.mode = rules->mode; k.rounds = rules->rounds[k.mode]; k.ghosts = rules->ghosts[k.mode];
       if (k.mode != Rules::NORMAL) { k.stage = Match::ROUND; assign(); ram(0x4E6F) = 1; }

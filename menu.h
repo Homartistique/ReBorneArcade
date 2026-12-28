@@ -6,12 +6,14 @@
 #include <cmath>
 #include "lang.h"
 #include "online.h"
+#include "fruits.h"
+#include "progress.h"
 
 struct Menu {
   uint32_t* img = nullptr; const namco_t* m = nullptr;
   std::wstring name = L"PLAYER";
-  enum Screen { MAIN, SOLO, CHOICE, LINK, COLOR, MODES, END, RECORD };
-  int easy = 0, speed = 1, mode = 0;            // mode : 0 solo, 1 a deux sur ce PC, 2 en ligne
+  enum Screen { MAIN, SOLO, CHOICE, LINK, COLOR, MODES, END, RECORD, PROFILE };
+  int easy = 0, speed = 1, mode = 0;            // mode : 0 solo, 1 a deux sur ce PC, 2 en ligne, 3 profil
   Rules duo;                                    // a deux sur ce PC : mode de jeu et reglages
   Screen screen = MAIN; int join = 0, ends[2] = {};
   double t = 0;
@@ -22,8 +24,8 @@ struct Menu {
   static const wchar_t* colorName(int c) { static const wchar_t* const v[COLORS] = {L"VERT", L"BLEU", L"VIOLET", L"ROSE", L"BLANC", L"BRONZE", L"JAUNE"}; return tr(v[c % COLORS]); }
   int color = 0, first = 6; bool mute = false; std::wstring pads[2] = {L"Z Q S D", L"← ↑ ↓ →"}; // touches de chaque joueur, a deux
   // arrows : a deux, le joueur 1 prend les fleches au lieu de ZQSD
-  // Zones cliquables, notees pendant le dessin. PLACE : entree du menu ; RULE : ligne*2+sens ; KEY : touche equivalente ; JOIN, COLOR et GAME : numero.
-  enum Act { NONE, KEY, JOIN, COLOUR, GAME, IP, NAME, RULE, PLACE };
+  // Zones cliquables, notees pendant le dessin. PLACE : entree du menu ; RULE : ligne*2+sens ; KEY : touche equivalente ; JOIN, COLOR, GAME et LEVEL : numero.
+  enum Act { NONE, KEY, JOIN, COLOUR, GAME, IP, NAME, RULE, PLACE, LEVEL };
   struct Zone { int x, y, w, h; Act act; int arg; };
   std::vector<Zone> zones; Zone hover{0, 0, 0, 0, NONE, 0};
   uint32_t pickId = 0; std::string typed;       // partie locale choisie, adresse IP tapee
@@ -125,7 +127,7 @@ struct Menu {
   }
   void move(int dRow, int dVal) {
     if (screen == CHOICE) { if (dRow || dVal) join ^= 1; return; }
-    if (screen == MAIN) mode = (mode + dRow + dVal + 3) % 3;
+    if (screen == MAIN) mode = (mode + dRow + dVal + 4) % 4;
   }
   bool blink() const { return (int)(t * 2.5) % 5 != 4; }
   static std::wstring wide(const std::string& u) { // UTF-8, deux octets au plus
@@ -133,14 +135,14 @@ struct Menu {
   }
   void draw(uint32_t* out, const namco_t* sys, const Online& net) {
     img = out; m = sys; std::fill(img, img + 224 * 288, 0u); std::fill(actor, actor + 224 * 288, 0); zones.clear(); whole();
-    if (screen == MAIN) main(); else if (screen == SOLO) alone(); else if (screen == CHOICE) choice(); else if (screen == LINK) link(net); else if (screen == COLOR) pick(net); else if (screen == MODES) modes(net); else if (screen == RECORD) record(); else end(net);
+    if (screen == MAIN) main(); else if (screen == SOLO) alone(); else if (screen == CHOICE) choice(); else if (screen == LINK) link(net); else if (screen == COLOR) pick(net); else if (screen == MODES) modes(net); else if (screen == RECORD) record(); else if (screen == PROFILE) profile(); else end(net);
   }
   // ---- lancement : le bonjour s'ecrit lettre par lettre, monte, puis les choix arrivent un par un.
   double born = 0; static constexpr double WAIT = .45, LETTER = .06, READ = .55, RISE = .75, EACH = .11, COME = .4;
   std::wstring hello() const { return tr(L"BONJOUR, ") + name + L"!"; }
   double risen() const { return WAIT + LETTER * hello().size() + READ; }
   double landed() const { return risen() + RISE * .72; }
-  bool opening() const { return screen == MAIN && born < landed() + 6 * EACH + COME; }
+  bool opening() const { return screen == MAIN && born < landed() + 7 * EACH + COME; }
   void skip() { born = 1e3; }
   int letters() const { return (int)std::max(0., std::min((double)hello().size(), (born - WAIT) / LETTER)); }
   static double ease(double v) { v = std::max(0., std::min(1., v)); return v * v * v * (v * (v * 6 - 15) + 10); }
@@ -204,19 +206,52 @@ struct Menu {
   void main() {
     if (naming) { centre(tr(L"TON PSEUDO: ") + draft + (draft.size() < LONGEST ? blink() ? L"_" : L" " : L""), 6, WHITE); centre(tr(L"ENTRÉE POUR VALIDER"), 20, PINK); }
     else { greeting(); if (born < landed()) { rolled = t; rolledFor = easy; return; } if (part(0)) best(hello().size() > 27 ? 24 : 20); whole(); }
-    // Trois entrees en grandes lettres ; les options viennent sur l'ecran suivant.
-    static const wchar_t* const what[3][2] = {{L"SOLO", L"UN JOUEUR"}, {L"MULTI", L"À DEUX SUR CE PC"}, {L"EN LIGNE", L"LOCAL OU INTERNET"}};
-    for (int i = 0; i < 3; i++) if (part(i + 1)) {
-      const int y = 48 + 40 * i; const bool on = mode == i; zone(8, y - 6, 208, 38, PLACE, i);
-      big(tr(what[i][0]), 40, y, on ? YELLOW : GREY); text(tr(what[i][1]), 5, y + 20, on ? CYAN : GREY); if (on) pacman(14, y);
+    // Quatre entrees en grandes lettres ; les options viennent sur l'ecran suivant.
+    static const wchar_t* const what[4][2] = {{L"SOLO", L"UN JOUEUR"}, {L"MULTI", L"À DEUX SUR CE PC"}, {L"EN LIGNE", L"LOCAL OU INTERNET"}, {L"PROFIL", L"NIVEAUX, DÉMOS, STATS"}};
+    for (int i = 0; i < 4; i++) if (part(i + 1)) {
+      const int y = 40 + 32 * i; const bool on = mode == i; zone(8, y - 3, 208, 31, PLACE, i);
+      big(tr(what[i][0]), 40, y, on ? YELLOW : GREY); text(tr(what[i][1]), 5, y + 19, on ? CYAN : GREY); if (on) pacman(14, y);
     }
-    if (part(4)) {
-      for (int x = 16; x < 208; x++) px(x, 170, BLUE);
+    if (part(5)) {
+      for (int x = 16; x < 208; x++) px(x, 171, BLUE);
       help(182, L"M", sound(), 'M'); help(196, L"F11", tr(L"PLEIN ÉCRAN"), 0x7A); help(210, tr(L"ÉCHAP"), tr(L"QUITTER"), 0x1B);
       button(tr(L"ENTRÉE POUR CHOISIR"), 274, YELLOW, 13, blink());
     }
-    if (part(5)) { lift = 0; scene(born - landed() - 5 * EACH, 236); }
+    if (part(6)) { lift = 0; scene(born - landed() - 6 * EACH, 236); }
     whole(); if (opening()) zones.clear();
+  }
+  // ---- profil : niveaux finis et a finir, avec leur meilleur temps, et statistiques.
+  Progress did; int level = 1; bool stats = false;  // level : niveau choisi dans la liste
+  void fruit(const Fruit& f, int x, int y) {         // quatre cases : en haut a droite, en haut a gauche, en bas a droite, en bas a gauche
+    const uint8_t* pal = &m->palette_cache[(m->pal_select << 8) | (m->clut_select << 7)] + (f.color & 31) * 4;
+    for (int q = 0; q < 4; q++) for (int j = 0; j < 8; j++) for (int i = 0; i < 8; i++) if (int v = tilePx(f.tile + q, i, j)) {
+      const uint32_t c = m->hw_colors[pal[v] & 31], rgb = (c & 255) << 16 | (c & 0xFF00) | (c >> 16 & 255); if (rgb) { const int X = x + (q & 1 ? 0 : 8) + i, Y = y + (q & 2 ? 8 : 0) + j; px(X, Y, rgb); actor[Y * 224 + X] = 1; }
+    }
+  }
+  void ending(const std::wstring& s, int y, uint32_t c) { const int x = 216 - 8 * (int)s.size(); for (size_t i = 0; i < s.size(); i++) glyph(s[i], x + 8 * (int)i, y, c); } // texte cale a droite
+  bool hasDemo() const { return did.demo[easy != 0][level]; }
+  void profile() {
+    static const wchar_t* const tab[2] = {L"NIVEAUX", L"STATS"};
+    for (int i = 0; i < 2; i++) { const std::wstring s = tr(tab[i]); const int x = 56 + 112 * i - 4 * (int)s.size(); const bool on = stats == (i == 1), hot = over(KEY, 9) && !on; for (size_t k = 0; k < s.size(); k++) glyph(s[k], x + 8 * (int)k, 14, on ? YELLOW : hot ? WHITE : GREY); if (!on) zone(112 * i, 6, 112, 22, KEY, 9); for (int k = 0; k < 96; k++) px(8 + 112 * i + k, 27, on ? YELLOW : BLUE); }
+    if (stats) statistics(); else levels();
+    button(tr(L"ÉCHAP: RETOUR"), 275, GREY, 0x1B);
+  }
+  void levels() {
+    enum { ROWS = 9, TOP = 66, STEP = 18 }; const bool e = easy != 0; const auto v = Fruit::all(m); const int first = std::max(1, std::min(Progress::LEVELS - ROWS + 1, level - ROWS / 2));
+    line = -1; hardness(0, 36, e, true); centre(std::to_wstring(did.finished(e)) + L"/" + std::to_wstring(Progress::LEVELS - 1) + tr(L" FINIS"), 50, CYAN);
+    for (int i = 0; i < ROWS; i++) {
+      const int n = first + i, y = TOP + STEP * i; const bool on = n == level, can = did.open(e, n); const uint32_t ms = did.best[e][n], c = on ? YELLOW : over(LEVEL, n) ? WHITE : can ? ORANGE : GREY;
+      zone(0, y, 224, STEP, LEVEL, n); if (on) pacman(4, y); fruit(Fruit::of(v, n), 28, y); const std::wstring s = std::to_wstring(n); for (size_t k = 0; k < s.size(); k++) glyph(s[k], 52 + 8 * (int)k, y + 4, c);
+      if (ms) ending(Progress::text(ms), y + 4, on ? WHITE : CYAN); else ending(n == Progress::LEVELS ? L"BUG!" : can ? tr(L"À FAIRE") : L"- - -", y + 4, on ? WHITE : GREY);
+    }
+    if (did.open(e, level)) button(tr(L"ENTRÉE POUR JOUER"), 238, YELLOW, 13, blink()); else centre(tr(L"FINIS CEUX D'AVANT"), 238, GREY);
+    if (hasDemo()) button(tr(L"D: DÉMO DU RECORD"), 255, PINK, 'D');
+  }
+  void statistics() {
+    const auto& n = did.count; const int s = n[Progress::SECONDS]; wchar_t time[24]; swprintf(time, 24, L"%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60); auto num = [](int v) { return std::to_wstring(v); };
+    centre(tr(L"EN SOLO, SUR CE PC"), 38, CYAN); int y = 60; auto row = [&](const wchar_t* k, const std::wstring& v) { fits(std::wstring(wcslen(tr(k)) + v.size() + 3, L'X'), 0); text(tr(k), 1, y, PINK); ending(v, y, WHITE); y += 20; };
+    row(L"PARTIES", num(n[Progress::GAMES])); row(L"TEMPS DE JEU", time); row(L"RECORD NORMALE", num(high[0])); row(L"RECORD FACILE", num(high[1])); row(L"NIVEAU ATTEINT", num(n[Progress::HIGHEST]));
+    row(L"FANTÔMES MANGÉS", num(n[Progress::GHOSTS])); row(L"FRUITS MANGÉS", num(n[Progress::FRUITS])); row(L"PASTILLES", num(n[Progress::DOTS])); row(L"VIES PERDUES", num(n[Progress::LOST]));
   }
   // Une fleche cliquable, et une ligne de reglage : son nom, puis sa valeur entre deux fleches. live : on peut la changer.
   void arrow(int row, int d, int x, int y, bool can, bool live) { if (!can) return; const int id = row * 2 + (d > 0); if (live) zone(x - 5, y - 4, 18, 16, RULE, id); glyph(d < 0 ? L'←' : L'→', x, y, live && over(RULE, id) ? WHITE : line == row && live ? YELLOW : GREY); }

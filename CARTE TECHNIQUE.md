@@ -68,6 +68,8 @@ Niveau 256 : 4E13 vaut FF, la routine des fruits en dessine 256 et efface la moi
 | À deux sur ce PC : réglages `N.duo` ; borne neuve avant et après la partie ; test `test/local.cpp` | `play`, `toMenu` dans `main.cpp` |
 | Niveau, fruits, chrono (rangée du bas) | `status.h` ; `leveled`, `levelNow`, `showFruits` dans `main.cpp` ; variables LEVEL, FRUITS, CHRONO en version TEST |
 | Yeux du mode facile | `eyes.h` (prévision), `Game::eyes`, `look` dans `chips/namco.h` (hors des états sauvés) |
+| Profil : stats, niveaux, temps | `progress.h` ; `profile`, `levels`, `statistics` dans `menu.h` ; `train`, `watch`, `keepLevel` dans `main.cpp` ; ini, section [Niveaux] : n12 (Normale), f12 (Facile), en ms |
+| Démos | `demo.h` : état de départ et directions, dossier `demos` à côté du jeu ; augmenter `Demo::RULES` si la borne ou le mode facile change ; test `test/demo.cpp`. En solo, la borne avance par pas de 1 ms (`Game::tick`) |
 | Fin du 255, question du 256 | `applaud`, `completed`, `finish` dans `main.cpp` ; test de tout cela avec la vraie ROM : `test/niveau.cpp` |
 | Barre de la super-pastille | `fuel` dans `main.cpp`, `gauge` dans `window.h` ; variable JAUGE en version TEST |
 | Vérifier la barre sans ouvrir d'image | `test/barre.py capture.png,part,gris` : place, taille et couleurs mesurées par script |
