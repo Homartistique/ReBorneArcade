@@ -99,7 +99,7 @@ struct Game {
     return true;
   }
   void chances(const Pord& p) { ram(0x4E14) = (uint8_t)(Pord::CHANCES - p.lost); ram(0x4E15) = (uint8_t)(ram(0x4E14) - 1); }
-  // Versus et 1 contre 1 : manches, chronometre et resultats. Vrai si la borne est figee pendant cette image.
+  // Versus et Pastille Royale : manches, chronometre et resultats. Vrai si la borne est figee pendant cette image.
   bool matchFrame() {
     enum { WIPE = 0x1E, BETWEEN = 0x22, DRAW = 0x23, PLAYING = 3, DIED = 4, CLEARED = 0x0C };
     Match& k = duo.s.match; Pord& p = duo.s.pord; if (ram(0x4E00) != PLAY) return false;
@@ -189,6 +189,6 @@ struct Game {
     silent = false; return ok;
   }
   bool over() { return ram(0x4E00) == ATTRACT || duo.s.match.stage == Match::OVER; }
-  // Resultat d'un joueur : manches gagnees en 1 contre 1, points sinon.
+  // Resultat d'un joueur : manches gagnees en Pastille Royale, points sinon.
   int result(int p) { return duo.s.match.duel() ? duo.s.match.wins[p] : score(p); }
 };

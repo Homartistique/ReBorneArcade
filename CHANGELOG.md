@@ -6,7 +6,7 @@ Three online modes, each with its own settings.
 
 - Partie normale : difficulté, vitesse, nombre de vies et niveau de départ au choix.
 - Versus : un joueur est Pac-Man, l'autre dirige un fantôme, aidé par un à trois fantômes. Les rôles s'échangent à chaque manche, de 2 à 10 manches.
-- 1 contre 1 : une seule super-pastille. Elle rend géant et permet de manger l'autre joueur. Sans elle, les joueurs se cognent et rebondissent. Le fruit remplit le labyrinthe. Manches de deux minutes au plus, 3 à 9 manches, avec 0 à 4 fantômes.
+- Pastille Royale : une seule super-pastille. Elle rend géant et permet de manger l'autre joueur. Sans elle, les joueurs se cognent et rebondissent. Le fruit remplit le labyrinthe. Manches de deux minutes au plus, 3 à 9 manches, avec 0 à 4 fantômes.
 - L'hôte choisit le mode après les couleurs, et l'invité voit les réglages en direct.
 - Les deux joueurs doivent avoir la version 1.3.0.
 

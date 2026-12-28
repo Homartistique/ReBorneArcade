@@ -44,7 +44,7 @@ static void match(int mode,int rounds,int ghosts,int seed,bool still){Game G;mak
   if(G.over())done=true;}
  ck("partie finie",done);ck("dans les murs",!wall);ck("pas de saut",!fast);if(!still&&mode==Rules::VERSUS){ck("toutes les manches",seen==(1<<rounds)-1);ck("chacun fantome",hunters==3);ck("manches gagnees",k.wins[0]+k.wins[1]==rounds);}
  if(mode==Rules::DUEL)ck("vainqueur",still?timeouts==rounds:k.wins[0]>rounds/2||k.wins[1]>rounds/2||k.round==rounds-1);for(int p=0;p<2;p++)pts[p]=G.score(p);
- printf(" %s, %d manches, %d fantomes%s : %d images, manches jouees %x, gagnees %d-%d, points %d-%d, super %d, joueurs manges %d, fantomes manges %d, labyrinthe rempli %d, chocs %d, geant dessine %d fois, temps ecoule %d, niveaux finis %d\n",mode==1?"versus":"1 contre 1",rounds,ghosts,still?" (immobiles)":"",frames,seen,k.wins[0],k.wins[1],pts[0],pts[1],power,kills,ghostKills,fills,bumps,drawn,timeouts,clear);}
+ printf(" %s, %d manches, %d fantomes%s : %d images, manches jouees %x, gagnees %d-%d, points %d-%d, super %d, joueurs manges %d, fantomes manges %d, labyrinthe rempli %d, chocs %d, geant dessine %d fois, temps ecoule %d, niveaux finis %d\n",mode==1?"versus":"Pastille Royale",rounds,ghosts,still?" (immobiles)":"",frames,seen,k.wins[0],k.wins[1],pts[0],pts[1],power,kills,ghostKills,fills,bumps,drawn,timeouts,clear);}
 struct Pkt{double at;std::vector<uint8_t>b;};
 static void net(int mode,double lat,double jit,double loss,int seed){Game A,B;make(A);make(B);Rules q;q.mode=mode;q.rounds[mode]=mode==1?6:9;q.ghosts[mode]=3;q.level=5;A.start(1,!mode,true,&q);B.start(1,!mode,true,&q);Session S(&A,0),T(&B,1);Session*s[2]={&S,&T};std::mt19937 g(seed);auto U=[&]{return g()/4294967296.0;};std::vector<Pkt>w[2];Bot x,y;x.g.seed(seed);y.g.seed(seed+1);S.delay=T.delay=2;double f[2]={};int powers=0,was=0;
  for(int i=0;i<60*150;i++){double t=i*16.5;for(int k=0;k<2;k++){auto&q=w[k];for(size_t j=0;j<q.size();)if(q[j].at<=t){s[k]->read(q[j].b.data(),(int)q[j].b.size(),lat/16.5);q.erase(q.begin()+j);}else j++;}
@@ -57,6 +57,6 @@ static void net(int mode,double lat,double jit,double loss,int seed){Game A,B;ma
 int main(int c,char**v){setvbuf(stdout,0,_IONBF,0);if(c<2)return 1;FILE*f=fopen(v[1],"rb");if(!f)return puts("zip absent"),1;Bytes z(200000);z.resize(fread(z.data(),1,z.size(),f));fclose(f);std::string e=load_zip(z,r,true);if(!e.empty())return puts(e.c_str()),1;
  puts("== normale");normal(1,1,false);normal(5,3,true);normal(3,9,false);normal(2,20,false);
  puts("== versus");match(1,2,1,1,false);match(1,4,2,2,false);match(1,10,3,3,false);
- puts("== 1 contre 1");for(int g=0;g<5;g++)match(2,3+2*(g%4),g,g+6,false);match(2,9,4,31,false);match(2,9,1,44,false);match(2,3,0,1,true);
+ puts("== Pastille Royale");for(int g=0;g<5;g++)match(2,3+2*(g%4),g,g+6,false);match(2,9,4,31,false);match(2,9,1,44,false);match(2,3,0,1,true);
  puts("== reseau");net(0,40,20,.05,4);net(1,20,5,0,1);net(1,90,50,.1,2);net(2,20,5,0,3);net(2,60,30,.05,4);net(2,110,60,.15,5);
  printf(bad?"%d defaut(s)\n":"tout est bon\n",bad);return bad!=0;}

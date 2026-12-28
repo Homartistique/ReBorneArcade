@@ -165,7 +165,7 @@ static void pordDraw(){Pord p=G.duo.s.pord;
 static void pordSounds(){static int seen=0;const Pord&p=G.duo.s.pord;if(p.stage!=Pord::INTRO){seen=0;return;}
   const struct{int at;Sounds::Id id;}when[]={{Pord::SHOW,Sounds::TICK},{Pord::SHOW+Pord::EACH,Sounds::TICK},{Pord::SHOW+2*Pord::EACH,Sounds::TICK},{Pord::SHOW+3*Pord::EACH,Sounds::TICK},{Pord::LEAVE,Sounds::BACK},{Pord::SAY,Sounds::PLAYER},{Pord::POINT,Sounds::GO}};
   for(auto&w:when)if(seen<w.at&&p.t>=w.at)play(w.id);seen=max(seen,(int)p.t);}
-// Versus et 1 contre 1 en ligne.
+// Versus et Pastille Royale en ligne.
 static void matchDraw(){Match k=G.duo.s.match;
 #ifdef TEST
   if(getenv("MANCHE")){k.mode=2;k.rounds=5;k.round=2;k.wins[0]=k.wins[1]=1;k.clock=2000;k.stage=atoi(getenv("MANCHE"))?Match::RESULT:Match::ROUND;k.winner=1;L.friendUser="LEO";L.col[1]=0;}

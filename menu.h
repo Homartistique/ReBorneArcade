@@ -326,7 +326,7 @@ struct Menu {
   void modes(const Online& net) {
     const bool host = !net.me; const Rules& r = net.rules; const int m = r.mode; std::wstring pal = wide(net.friendUser); if (pal.empty()) pal = tr(L"TON AMI");
     if (host) centre(tr(L"CHOISIS LE MODE"), 24, YELLOW); else centre(cut(pal, 13) + tr(L" CHOISIT..."), 24, YELLOW);
-    static const wchar_t* const name_[Rules::MODES] = {L"PARTIE NORMALE", L"VERSUS", L"1 CONTRE 1"};
+    static const wchar_t* const name_[Rules::MODES] = {L"PARTIE NORMALE", L"VERSUS", L"PASTILLE ROYALE"};
     static const wchar_t* const about[Rules::MODES][2] = {{L"ENSEMBLE, VIES EN COMMUN,", L"CHACUN SON SCORE."}, {L"L'UN EST PAC-MAN, L'AUTRE", L"UN FANTÔME. ON ÉCHANGE."}, {L"LA SUPER-PASTILLE TE REND", L"GÉANT: MANGE TON AMI!"}};
     // Le mode choisi au milieu, avec une fleche de chaque cote tant qu'il y en a d'autres.
     auto arrow = [&](int row, int d, int x, int y, bool can) { if (!can) return; const int id = row * 2 + (d > 0); if (host) zone(x - 5, y - 4, 18, 16, RULE, id); glyph(d < 0 ? L'←' : L'→', x, y, host && over(RULE, id) ? WHITE : line == row && host ? YELLOW : GREY); };
@@ -425,7 +425,7 @@ struct Menu {
     say(who.substr(0, 26), cx, Y - 32, YELLOW);
     if (t >= Pord::POINT + 45) centre(tr(mine ? L"ATTRAPE PAC-MAN !" : L"ÉCHAPPE À PORD !"), Y + 64, ink(WHITE));
   }
-  // Versus et 1 contre 1, par-dessus le jeu : annonce de la manche, resultat, manches gagnees et chronometre. c : couleurs des joueurs.
+  // Versus et Pastille Royale, par-dessus le jeu : annonce de la manche, resultat, manches gagnees et chronometre. c : couleurs des joueurs.
   void match(uint32_t* out, const namco_t* sys, const Match& k, int me, const std::wstring (&who)[2], const uint32_t (&c)[2], uint32_t (*ink)(uint32_t)) {
     auto put = [&](const std::wstring& s, int y, uint32_t col) { overlay(out, sys, s, y, ink(col)); };
     const std::wstring count = tr(L"MANCHE ") + std::to_wstring(k.round + 1) + L"/" + std::to_wstring(k.rounds);

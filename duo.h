@@ -16,7 +16,7 @@ struct DuoState {
   uint8_t beat = 0;                  // sons : quarts de pas restants, voir Duo::den
   struct Pop { uint8_t y, x, shape, color, left; } pop = {}; // points d'un fantome mange, affiches sans arreter le jeu
   Pord pord;                         // niveau cache
-  Match match;                       // versus et 1 contre 1
+  Match match;                       // versus et Pastille Royale
   struct Shown { uint8_t y, x, shape; bool on; } shown[2] = {}; // sprites a afficher, avec le meme retard d'une image que la borne
 };
 
@@ -167,7 +167,7 @@ struct Duo {
   // Points en centaines, dans le score BCD de la borne ; ils s'affichent avec la pastille suivante.
   void points(int player, int hundreds) { for (int i = 1; i < 3 && hundreds; i++) { uint8_t& b = ram(0x4E80 + 4 * player + i); int v = (b >> 4) * 10 + (b & 15) + hundreds; hundreds = v / 100; b = (uint8_t)(v / 10 % 10 << 4 | v % 10); } }
 
-  // ---- 1 contre 1 : une seule super-pastille. Celui qui la prend devient geant et peut manger l'autre et les fantomes.
+  // ---- Pastille Royale : une seule super-pastille. Celui qui la prend devient geant et peut manger l'autre et les fantomes.
   int left() { return ram(0x4DA6) ? ram(0x4DCB) | ram(0x4DCC) << 8 : 0; }
   bool weak(int e) const { return s.match.power && s.match.power != e + 1; }
   void watch() { s.match.timer = (uint16_t)left(); s.match.fruit = ram(0x4DD2); }
