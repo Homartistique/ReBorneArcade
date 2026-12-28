@@ -365,18 +365,25 @@ struct Menu {
     for (int j = 0; j < 24; j++) for (int x = 0; x < 224; x++) { if (on[j][x]) { px(x, Y + j, done < 0 ? GREY : 0xFFFFFF); continue; } int n = 0; for (int v = -3; v <= 3; v++) for (int u = -3; u <= 3; u++) if (j + v >= 0 && j + v < 24 && x + u >= 0 && x + u < 224) n += on[j + v][x + u]; int g = (int)std::min(200., n * flash * 9); if (g > 6) { clear = (uint32_t)(255 - g) << 24; px(x, Y + j, 0xFFFFFF); clear = 0; } }
     button(tr(L"ENTRÉE POUR REJOUER"), 220, YELLOW, 13, blink()); button(tr(L"ÉCHAP: MENU"), 275, GREY, 0x1B);
   }
-  // Question au milieu de l'ecran, dans un cadre comme les murs du labyrinthe. k : apparition, kind : ASK_ (oui, non), OFFER (et ne pas rappeler), WAIT_ (sans reponse), NOTE_ (a fermer), pick : choix en cours.
-  enum { ASK_, OFFER, WAIT_, NOTE_ };
-  void question(uint32_t* out, const namco_t* sys, const std::wstring& q, const std::wstring& more, int kind, int pick, double k) {
-    img = out; m = sys; std::fill(img, img + 224 * 288, 0u); if (k <= 0) return; whole(); uint32_t fade = (uint32_t)std::lround((1 - std::min(1., k)) * 255); lift = (int)std::lround((1 - k) * 8);
-    const int X = 12, Y = 98, W = 200, H = kind == OFFER ? 104 : 86; const uint32_t wall = 0x2121DE;
+  // Cadre sombre au bord double, comme les murs du labyrinthe. fade : transparence en plus, de 0 a 255.
+  void frame(int X, int Y, int W, int H, uint32_t fade) {
     for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
       double dx = std::max(0., std::fabs(i + .5 - W / 2.) - (W / 2. - 8)), dy = std::max(0., std::fabs(j + .5 - H / 2.) - (H / 2. - 8)), d = 8 - std::sqrt(dx * dx + dy * dy); if (d < 0) continue;
-      bool line = d < 1.05 || (d >= 3.5 && d < 4.55); clear = std::max(fade, line ? 0u : 40u) << 24; px(X + i, Y + j, line ? wall : 0x010101);
+      bool line = d < 1.05 || (d >= 3.5 && d < 4.55); clear = std::max(fade, line ? 0u : 40u) << 24; px(X + i, Y + j, line ? 0x2121DE : 0x010101);
     }
+    clear = 0;
+  }
+  // Question au milieu de l'ecran, dans un cadre comme les murs du labyrinthe. k : apparition, kind : ASK_ (oui, non), OFFER (et ne pas rappeler), WAIT_ (sans reponse), NOTE_ (a fermer), DONE_ (niveau 255 fini, faire le 256 ?), pick : choix en cours.
+  enum { ASK_, OFFER, WAIT_, NOTE_, DONE_ };
+  static bool yesNo(int kind) { return kind == ASK_ || kind == OFFER || kind == DONE_; }
+  void question(uint32_t* out, const namco_t* sys, const std::wstring& q, const std::wstring& more, int kind, int pick, double k) {
+    img = out; m = sys; std::fill(img, img + 224 * 288, 0u); if (k <= 0) return; whole(); uint32_t fade = (uint32_t)std::lround((1 - std::min(1., k)) * 255); lift = (int)std::lround((1 - k) * 8);
+    const int X = 12, Y = 98, W = 200, H = kind == OFFER ? 104 : 86;
+    frame(X, Y, W, H, fade);
     clear = fade << 24; centre(q, more.empty() ? Y + 22 : Y + 16, YELLOW); if (!more.empty()) centre(more, Y + 33, PINK);
     if (kind == NOTE_) centre(tr(L"ENTRÉE: FERMER"), Y + 58, blink() ? WHITE : GREY);
-    if (kind == ASK_ || kind == OFFER) { text(tr(L"OUI"), 8, Y + 58, pick == 0 ? WHITE : GREY); text(tr(L"NON"), 19, Y + 58, pick == 1 ? WHITE : GREY); if (kind == OFFER) text(tr(L"NE PAS RAPPELER"), 8, Y + 80, pick == 2 ? WHITE : GREY); pacman(pick == 1 ? 130 : 42, Y + (pick == 2 ? 76 : 54)); }
+    if (kind == DONE_) centre(tr(L"POUR FINIR ?"), Y + 44, PINK);
+    if (yesNo(kind)) { text(tr(L"OUI"), 8, Y + 58, pick == 0 ? WHITE : GREY); text(tr(L"NON"), 19, Y + 58, pick == 1 ? WHITE : GREY); if (kind == OFFER) text(tr(L"NE PAS RAPPELER"), 8, Y + 80, pick == 2 ? WHITE : GREY); pacman(pick == 1 ? 130 : 42, Y + (pick == 2 ? 76 : 54)); }
     whole();
   }
   // Petit texte par-dessus le jeu.
@@ -384,8 +391,8 @@ struct Menu {
   static constexpr int LIVES = 4; uint32_t icon[256] = {}; bool known = false;
   bool lives(uint32_t* out, const namco_t* sys, int n) {
     enum { X = 16, Y = 272, WIDE = 80 };          // cinq icones de 16 points
-    if (n < LIVES) { if (n > 0) { bool lit = false; for (int i = 0; i < 256; i++) lit |= (out[(Y + i / 16) * 224 + X + i % 16] & 0xFFFFFF) != 0; if (lit) { for (int i = 0; i < 256; i++) icon[i] = out[(Y + i / 16) * 224 + X + i % 16]; known = true; } } return false; }
-    if (!known) return false; for (int j = 0; j < 16; j++) { std::fill(out + (Y + j) * 224 + X, out + (Y + j) * 224 + X + WIDE, 0u); std::copy(icon + j * 16, icon + j * 16 + 16, out + (Y + j) * 224 + X); }
+    if (n > 0 && (n < LIVES || !known)) { bool lit = false; for (int i = 0; i < 256; i++) lit |= (out[(Y + i / 16) * 224 + X + i % 16] & 0xFFFFFF) != 0; if (lit) { for (int i = 0; i < 256; i++) icon[i] = out[(Y + i / 16) * 224 + X + i % 16]; known = true; } }
+    if (n < LIVES || !known) return false; for (int j = 0; j < 16; j++) { std::fill(out + (Y + j) * 224 + X, out + (Y + j) * 224 + X + WIDE, 0u); std::copy(icon + j * 16, icon + j * 16 + 16, out + (Y + j) * 224 + X); }
     img = out; m = sys; whole(); int x = X + 20; for (wchar_t w : L"X" + std::to_wstring(n)) { glyph(w, x, Y + 4, WHITE); x += 8; } return true;
   }
   // Reprise apres une pause : un grand chiffre au milieu, avec un bord vide pour rester lisible. age : de 0 a 1 pendant ce chiffre.

@@ -5,6 +5,7 @@
 #include <cstring>
 #include <cstddef>
 #include "duo.h"
+#include "eyes.h"
 
 struct Game {
   enum { ATTRACT = 1, PLAY = 3 };               // valeurs de 4E00
@@ -19,7 +20,7 @@ struct Game {
 
   // La memoire de la borne au demarrage : on la passe en avance rapide, sans l'afficher.
   bool boot(namco_t* sys) {
-    m = sys; memcpy(rom, m->rom_cpu, sizeof rom); period = m->sound.sample_period;
+    m = sys; memset(m->look, Eyes::AS_IS, sizeof m->look); memcpy(rom, m->rom_cpu, sizeof rom); period = m->sound.sample_period;
     duo.attach(m);
     if (!reachAttract()) return false;
     pristine = new Save; save(*pristine); return true;
@@ -77,6 +78,9 @@ struct Game {
   void endScene() { ram(0x4E06) = ram(0x4E07) = ram(0x4E08) = 0; for (int a = 0x4C90; a < 0x4CC0; a++) ram(a) = 0; ram(0x4E04) = 0x22; }
   // Seul, le jeu avance sans suivre les images : on attend la fin du travail de l'interruption video avant de toucher a la memoire.
   void skipScene() { for (int i = 0; i < 80 && m->vsync_count > 1600; i++) namco_exec(m, 500); if (scene()) endScene(); }
+  // Le niveau 256 garde le bug de la borne : son compteur deborde et les fruits effacent la moitie du labyrinthe.
+  static constexpr int LAST = 255;               // dernier niveau entier
+  int level() { return ram(0x4E13) + 1; }
   int first = 0;                                // niveau de depart, compte a partir de 0
   // F10 en ligne. Vrai si la borne est figee pendant cette image.
   Save* before = nullptr;
@@ -156,8 +160,14 @@ struct Game {
   void apply() { double s = rate(); duo.den = (int)(4 * s + .5); m->sound.sample_period = (int)(period * s + .5); m->sound.freq_scale = (uint32_t)(65536 / s + .5); }
   void setSpeed(double s) { speed = s; apply(); }
 
+  bool easy_ = false;
+  // Mode facile : ou regardent les fantomes. A appeler avant chaque image affichee.
+  void eyes() {
+    const bool on = easy_ && ram(0x4E00) == PLAY && ram(0x4E04) == 3 && !ram(0x4DA5); const Eyes e{m, duo.s.on};
+    for (int g = 0; g < 4; g++) m->look[g] = on ? e.next(g).dir : Eyes::AS_IS;
+  }
   void setEasy(bool easy) {
-    uint8_t* r = m->rom_cpu; memcpy(r, rom, sizeof rom); Duo::soundPatch(r); if (!easy) return;
+    easy_ = easy; uint8_t* r = m->rom_cpu; memcpy(r, rom, sizeof rom); Duo::soundPatch(r); if (!easy) return;
     // Fantomes : 7 tables de 42 octets, chacune avec des motifs de 32 bits (un bit = un pas).
     // On retire environ un pas sur douze a Blinky presse (+8, +C) et aux fantomes normaux (+10).
     for (int t = 0; t < 7; t++) for (int o : {0x08, 0x0C, 0x10}) slower(r + 0x330F + t * 42 + o);
@@ -196,6 +206,8 @@ struct Game {
     if (together) for (int i = 0; i < 60 && m->vsync_count > 1600; i++) namco_exec(m, 500);
     silent = false; return ok;
   }
+  // Derniere vie perdue : la borne affiche GAME OVER, le chrono s'arrete.
+  bool ending() { return over() || (ram(0x4E04) >= 5 && ram(0x4E04) <= 7); }
   bool over() { return ram(0x4E00) == ATTRACT || duo.s.match.stage == Match::OVER; }
   // Resultat d'un joueur : manches gagnees en Pastille Royale, points sinon.
   int result(int p) { return duo.s.match.duel() ? duo.s.match.wins[p] : score(p); }

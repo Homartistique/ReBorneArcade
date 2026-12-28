@@ -193,6 +193,7 @@ typedef struct {
     uint32_t hw_colors[32];         // decoded color palette from palette ROM
     uint8_t palette_cache[512];     // palette indirection table, Pacman: 256 entries , Pengo: 512 entries
     alignas(64) uint8_t fb[NAMCO_FRAMEBUFFER_SIZE_BYTES];   // indices into palette
+    uint8_t look[4];                // altered: direction of each ghost's eyes, 0xFF: as the ROM draws them (after fb: not part of a saved state)
 } namco_t;
 
 // initialize a new namco_t instance
@@ -769,6 +770,10 @@ uint8_t color = sys->main_ram[NAMCO_ADDR_SPRITES_ATTR + sprite_index*2 + 1];
         // while a power pellet is active the ROM moves Pac-Man from sprite 5 to sprite 1: only the color tells
         if (color == 9 && sys->hide_pac) {
             continue;
+        }
+        // ghosts: colors 1, 3, 5, 7, sprites 20..27, two per direction
+        if ((color & 0xF9) == 1 && (shape >> 2) >= 0x20 && (shape >> 2) < 0x28 && sys->look[color >> 1] < 4) {
+            shape = (uint8_t)((0x20 | sys->look[color >> 1] << 1 | (shape >> 2 & 1)) << 2);
         }
         _namco_sprite(sys, px, py, shape, color, color == 9 ? sys->pac_tag : 0);
     }

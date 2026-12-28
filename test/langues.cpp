@@ -14,6 +14,7 @@ extern "C"{
 #define CHECK_TEXT
 #include "../roms.h"
 #include "../menu.h"
+#include "../status.h"
 #include "../panel.h"
 #undef min
 #undef max
@@ -45,6 +46,7 @@ int main(int c,char**v){FILE*f=fopen(v[1],"rb");Bytes z(200000);z.resize(fread(z
    if(i==21){N.screen=Menu::RECORD;N.reached=48210;N.shown=90;}
    N.draw(img,M,L);
    if(i>=22&&i<28){const wchar_t*q[6][2]={{L"QUITTER LE JEU ?",L""},{L"QUITTER LA PARTIE ?",L"ELLE SERA PERDUE"},{L"QUITTER LA PARTIE ?",L"TON AMI SERA PRÉVENU"},{L"NOUVELLE MISE À JOUR",L", METTRE À JOUR ?"},{L"MISE À JOUR RATÉE",L"RÉESSAIE PLUS TARD"},{L"MISE À JOUR FAITE",L"RELANCE LE JEU"}};auto a=std::wstring(tr(q[i-22][0])),b=std::wstring(*q[i-22][1]?tr(q[i-22][1]):L"");if(i==25)b=L"V1.12.3"+b;for(auto&t:{a,b})if(t.size()>(i==25?24:23))fault("question trop longue",t);N.question(img,M,a,b,i==25?Menu::OFFER:i>25?Menu::NOTE_:Menu::ASK_,i==25?2:0,1);}
+   if(i==49)N.question(img,M,tr(L"BIEN JOUÉ !"),tr(L"FAIRE LE NIVEAU 256"),Menu::DONE_,0,1);if(i==49)for(auto t:{L"FAIRE LE NIVEAU 256",L"POUR FINIR ?"})if(wcslen(tr(t))>23)fault("question trop longue",tr(t));if(wcslen(tr(L"LEVEL"))>5)fault("niveau trop long",tr(L"LEVEL"));
    if((i>=35&&i<40)||i==47||i==48){std::fill(img,img+224*288,0u);Match k;k.mode=i<37||i>40?1:2;k.stage=i==35||i==37||i==47?Match::ROUND:Match::RESULT;k.rounds=9;k.round=8;k.wins[0]=4;k.wins[1]=3;k.winner=i==39?2:0;k.clock=6900;const std::wstring w[2]={L"MAXIMILIEN-JEAN",L"LEO"};const uint32_t c[2]={Menu::YELLOW,Menu::GREEN};N.match(img,M,k,i>40?-1:i==35,w,c,[](uint32_t v){return v;});}else if(i==28||i==29){std::fill(img,img+224*288,0u);int y=4;for(int q=0;q<n&&y<280;q++){std::wstring w=W[q][l];for(auto m:{"RÉSEAU INDISPONIBLE","ATTENDS UN INSTANT","CODE D'ANCIENNE VERSION","CE N'EST PAS UN CODE","CE CODE EST UNE RÉPONSE","C'EST TON PROPRE CODE","C'EST UNE INVITATION","INTERNET INTROUVABLE","PAS DE RÉPONSE DE CE PC","CONNEXION PERDUE","PERSONNE À CETTE IP","TON AMI A QUITTÉ","ATTENTE DE TON AMI","RÉPONSE D'UNE AUTRE PARTIE","PARTIES DÉSYNCHRONISÉES"})if(i==28&&Menu::wide(m)==W[q][0])N.centre(w,y+=14,Menu::ORANGE);}
      if(i==29)for(int q=0;q<Menu::COLORS;q++)N.centre(std::wstring(tr(L"TU ES LE "))+Menu::colorName(q),y+=14,Menu::rgb(q));}
    for(auto&t:N.spilled)fault("ligne trop longue",t);
@@ -56,6 +58,10 @@ int main(int c,char**v){FILE*f=fopen(v[1],"rb");Bytes z(200000);z.resize(fread(z
   for(auto t:{L"Coupé",L"Doux",L"Fort"})fit(t,62,12.5f);for(auto t:{L"Vérifier",L"Réessayer",L"Installer"})fit(t,78,12.5f);for(auto t:{L"Vérification…",L"Vérification impossible",L"Téléchargement…"})fit(t,206);
   for(auto t:{L", à jour",L" disponible",L" : reviens au menu"}){std::wstring s=std::wstring(tr(L"Version "))+L"1.20.3"+tr(t);if(medium().width(s,13.5f)>(wcscmp(t,L" : reviens au menu")?206:296))fault("version trop large",s);}
  }
+ // Rangee du bas : le chrono ne touche ni les vies (x < 64) ni le niveau, dans toutes les langues ; la liste tient dans l'ecran.
+ {M->main_ram[0x4E13-0x4C00]=0;for(int l=0;l<Lang::COUNT;l++)for(int level:{1,12,99,256})for(double t:{0.,59.9,3599.,35999.}){Lang::now()=l;Menu N;Status T;T.time=t;std::fill(img,img+224*288,0u);T.bar(N,img,M,level,[](uint32_t c){return c;});
+   bool used[224]={};for(int y=264;y<288;y++)for(int x=0;x<224;x++)used[x]|=(img[y*224+x]&0xFFFFFF)!=0;int a=0;while(a<224&&!used[a])a++;int gap=0;for(int x=T.from-3;x<T.from;x++)gap+=used[x];if(a<65||gap||T.from<Status::MIDDLE+20||used[217])fault("rangee du bas serree",std::to_wstring(level)+L" "+Status::clock(t));
+   if(l==0&&(level==12||level==256)&&t>3000){T.open=true;for(int i=0;i<30;i++)T.list(N,img,M,level,1/30.f,false);f=fopen((std::string(v[2])+"-niveau"+std::to_string(level)+(t>9999?"b":"a")+".ppm").c_str(),"wb");fprintf(f,"P6 224 288 255\n");for(int i=0;i<224*288;i++){fputc(img[i]>>16&255,f);fputc(img[i]>>8&255,f);fputc(img[i]&255,f);}fclose(f);}}}
  // l'onglet, dans chaque langue, puis dans une fenetre trop basse
  {const int w=484,h=654;std::vector<uint32_t>o((size_t)w*7*h,0xFF3A4048);for(int l=0;l<7;l++){Lang::now()=l%6;int H=l==6?539:h;std::vector<uint32_t>b((size_t)w*H,0xFF3A4048);Canvas a;a.p=b.data();a.w=w;a.h=H;Interface u;u.set.lang=l%6?l+1:0;u.set.audio=2;u.set.quick=l==6;u.hz=180;u.blur=.5f;u.news=std::wstring(tr(L"Version "))+L"1.2.0"+tr(L", à jour");u.action=tr(L"Vérifier");const wchar_t*q[]={L"Z",L"Q",L"S",L"D"};for(int i=0;i<4;i++)u.caps[0][i]=u.caps[1][i]=q[i];u.caps[1][3]=tr(L"Espace");u.show(true);for(int i=0;i<90;i++)u.step(1/60.f);u.draw(a,0,0,w,H,22);for(int y=0;y<H;y++)memcpy(&o[(size_t)y*w*7+l*w],&b[(size_t)y*w],w*4);}
   f=fopen((std::string(v[2])+"-reglages.ppm").c_str(),"wb");fprintf(f,"P6 %d %d 255\n",w*7,h);for(uint32_t p:o){fputc(p>>16&255,f);fputc(p>>8&255,f);fputc(p&255,f);}fclose(f);}

@@ -32,9 +32,15 @@
 | 4DCB, 4DCC | temps restant de la super-pastille |
 | 4DC0 | dessin des fantômes, 0 ou 1 |
 | 4E0A, 4E0B | adresse de la difficulté du niveau (la valeur 14 est la dernière) |
+| 4D0A à 4D11 | case où entre chaque fantôme, y puis x ; il y tournera selon 4D2C à 4D2F, et y va selon 4D28 à 4D2B (0 droite, 1 bas, 2 gauche, 3 haut) |
+| 4DC1 | bit 0 : poursuite ; 4DB6 : Blinky poursuit toujours |
+| 4E04 = 7 | GAME OVER |
+| 3B08 (ROM) | fruits : case et couleur, un par niveau, 20 niveaux |
 | 4EBC | bruits ; valeur 4 = fruit mangé |
 
 Place à l'écran : `x = 240 - x mémoire`, `y = y mémoire + 16`. À deux : `G.duo.spot`.
+
+Niveau 256 : 4E13 vaut FF, la routine des fruits en dessine 256 et efface la moitié du labyrinthe (342 cases, 123 pastilles sur 244). Gardé exprès. Le score repart de zéro après 999 990, comme sur la borne.
 
 ## Écran : 224 x 288 points, soit 28 x 36 cases de 8
 - Lignes 2 à 33 : case `video_ram[0x40 + (27 - colonne) * 32 + ligne - 2]`. Mur : les deux bits hauts à 1.
@@ -60,6 +66,9 @@ Place à l'écran : `x = 240 - x mémoire`, `y = y mémoire + 16`. À deux : `G.
 | Traductions | `lang.h` |
 | Menu : `main` (Solo, Multi, En ligne), `alone`, `modes` (en ligne et sur le même PC) | `menu.h` ; touches dans `menuKey`, `setRule` de `main.cpp` |
 | À deux sur ce PC : réglages `N.duo` ; borne neuve avant et après la partie ; test `test/local.cpp` | `play`, `toMenu` dans `main.cpp` |
+| Niveau, fruits, chrono (rangée du bas) | `status.h` ; `leveled`, `levelNow`, `showFruits` dans `main.cpp` ; variables LEVEL, FRUITS, CHRONO en version TEST |
+| Yeux du mode facile | `eyes.h` (prévision), `Game::eyes`, `look` dans `chips/namco.h` (hors des états sauvés) |
+| Fin du 255, question du 256 | `applaud`, `completed`, `finish` dans `main.cpp` ; test de tout cela avec la vraie ROM : `test/niveau.cpp` |
 | Barre de la super-pastille | `fuel` dans `main.cpp`, `gauge` dans `window.h` ; variable JAUGE en version TEST |
 | Vérifier la barre sans ouvrir d'image | `test/barre.py capture.png,part,gris` : place, taille et couleurs mesurées par script |
 | Icônes | `app.rc` : 1 = `icon.ico`, affichée partout ; 2 = `icon2.ico`, l'ancienne, au choix dans « Changer d'icône » |

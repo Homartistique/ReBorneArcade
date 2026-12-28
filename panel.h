@@ -106,7 +106,7 @@ private:
   }
   void card(Canvas& c, int x, int y, int w, int h, float radius, float q) {
     c.round((float)x, (float)y, (float)w, (float)h, radius, 0x000000, .62f * q, 0, Glass::SQUIRCLE); add((float)x, (float)y, (float)w, (float)h, INSIDE);
-    if (asking() && kind < 2) for (int i = 0; i < 2; i++) add((float)(gx + (i ? 128 : 40) * gk), (float)(gy + 149 * gk), 60.f * gk, 24.f * gk, i ? NO : YES); if (asking() && kind == 1) add((float)(gx + 40 * gk), (float)(gy + 173 * gk), 148.f * gk, 20.f * gk, NEVER); // la question elle-meme est dessinee par Menu::question
+    if (asking() && (kind < 2 || kind == 4)) for (int i = 0; i < 2; i++) add((float)(gx + (i ? 128 : 40) * gk), (float)(gy + 149 * gk), 60.f * gk, 24.f * gk, i ? NO : YES); if (asking() && kind == 1) add((float)(gx + 40 * gk), (float)(gy + 173 * gk), 148.f * gk, 20.f * gk, NEVER); // la question elle-meme est dessinee par Menu::question
   }
 };
 
