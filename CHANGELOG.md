@@ -11,7 +11,7 @@ New Solo, Multi, Online menu, and three two-player modes with their own settings
 - Une barre, entre le score et le labyrinthe, montre le temps restant de la super-pastille.
 - En bas à droite, le niveau et son fruit. Un clic montre tous les fruits et leurs niveaux (seul, le jeu attend). Le temps du niveau s'affiche au milieu, celui de la partie à la fin. Un clic dessus passe de l'un à l'autre.
 - En pause, le plateau s'assombrit et le mot PAUSE clignote.
-- Nouveau menu « Profil » : statistiques, niveaux finis avec leur temps record, et démo de chaque record. On peut rejouer un niveau déjà atteint.
+- Nouveau menu « Profil » : statistiques, niveaux finis avec leur temps record, et démo de chaque record. On peut rejouer un niveau déjà atteint. La liste glisse à la molette et fait le tour, du premier au dernier niveau.
 - Mode Facile : les yeux des fantômes montrent où ils iront au prochain croisement.
 - Nouvelle icône. Une deuxième est au choix dans « Changer d'icône », sur un raccourci.
 - Mode performance : fond opaque, sans flou, transparence ni ombre. Opacité, flou et captures d'écran sont grisés.

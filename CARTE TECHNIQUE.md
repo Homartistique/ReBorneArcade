@@ -70,6 +70,7 @@ Niveau 256 : 4E13 vaut FF, la routine des fruits en dessine 256 et efface la moi
 | Pause : voile et clignotement | `shade`, `banner` dans `main.cpp`, dessinés sur la même couche que la question « Quitter ? » |
 | Yeux du mode facile | `eyes.h` (prévision), `Game::eyes`, `look` dans `chips/namco.h` (hors des états sauvés) |
 | Profil : stats, niveaux, temps | `progress.h` ; `profile`, `levels`, `statistics` dans `menu.h` ; `train`, `watch`, `keepLevel` dans `main.cpp` ; ini, section [Niveaux] : n12 (Normale), f12 (Facile), en ms |
+| Liste des niveaux : anneau, glissement, molette | `ring.h` ; `levels` dans `menu.h`, `pickLevel` dans `main.cpp` |
 | Démos | `demo.h` : état de départ et directions, dossier `demos` à côté du jeu ; augmenter `Demo::RULES` si la borne ou le mode facile change ; test `test/demo.cpp`. En solo, la borne avance par pas de 1 ms (`Game::tick`) |
 | Fin du 255, question du 256 | `applaud`, `completed`, `finish` dans `main.cpp` ; test de tout cela avec la vraie ROM : `test/niveau.cpp` |
 | Barre de la super-pastille | `fuel` dans `main.cpp`, `gauge` dans `window.h` ; variable JAUGE en version TEST |

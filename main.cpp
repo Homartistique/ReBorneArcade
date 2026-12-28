@@ -349,7 +349,8 @@ static void updateLine(){Interface&u=V.ui;const std::wstring v=wide("Version " V
   case Update::FOUND:u.news=tr(L"Version ")+wide(U.version)+(free?tr(L" disponible"):tr(L" : reviens au menu"));u.action=free?tr(L"Installer"):L"";break;case Update::LOADING:u.news=tr(L"Téléchargement…");u.action=L"";break;default:u.news=v;u.action=tr(L"Vérifier");}}
 static void askQuit(){if(!inMenu&&SHOW.on){play(Sounds::BACK);toMenu(false);return;}V.ui.confirm(inMenu?tr(L"QUITTER LE JEU ?"):tr(L"QUITTER LA PARTIE ?"),inMenu?L"":L.state!=Online::OFF?tr(L"TON AMI SERA PRÉVENU"):tr(L"ELLE SERA PERDUE"));keys.clear();keys2.clear();play(Sounds::MOVE);}
 static void back(){play(Sounds::BACK);if(L.state!=Online::OFF)leaveOnline();else if(N.screen==Menu::COLOR){N.screen=Menu::MODES;N.line=0;}else if(N.screen==Menu::RECORD&&trained)N.screen=Menu::PROFILE;else{save();toMenu(false);}}
-static void pickLevel(int n){n=min((int)Progress::LEVELS,max(1,n));if(n!=N.level){N.level=n;play(Sounds::MOVE);}}
+// Choix d'un niveau. En defilement rapide, le bruit est plus doux et espace, pour ne pas crepiter.
+static void pickLevel(int n,bool wheel=false){static double last=-9;if(n==N.level)return;N.level=n;N.hover.act=Menu::NONE;const double gap=clock_-last;const bool fast=wheel||gap<.2;if(fast&&gap<.11)return;last=clock_;play(Sounds::MOVE,fast?.3f:1);}
 // Une touche dans les menus ; un clic de souris passe aussi par ici.
 static void menuKey(WPARAM w){
   if(N.naming){if(w==VK_RETURN){rename(true);play(Sounds::OK);}else if(w==VK_ESCAPE){rename(false);play(Sounds::BACK);}else if(w==VK_BACK&&!N.draft.empty()){N.draft.pop_back();play(Sounds::MOVE);}else if(w==VK_F11)fullscreen();return;}
@@ -357,7 +358,7 @@ static void menuKey(WPARAM w){
   bool line=N.screen==Menu::LINK;uint32_t d=line?key(w):key(w)|key2(w);
   if(N.screen==Menu::PROFILE){const uint32_t k=d|way(0,w);if(w==VK_ESCAPE){play(Sounds::BACK);save();N.screen=Menu::MAIN;}else if(w==VK_TAB){N.stats=!N.stats;play(Sounds::MOVE);}else if(N.stats)return;else if(w=='D'){if(N.hasDemo())watch(N.level);}
     else if(w==VK_RETURN){play(N.did.open(N.easy!=0,N.level)?Sounds::OK:Sounds::ERR);train(N.level);}else if(k&(NAMCO_INPUT_P1_LEFT|NAMCO_INPUT_P1_RIGHT))setRule(0,k&NAMCO_INPUT_P1_RIGHT?1:-1);
-    else{const int go=w==VK_PRIOR?-9:w==VK_NEXT?9:w==VK_HOME?-Progress::LEVELS:w==VK_END?Progress::LEVELS:k&NAMCO_INPUT_P1_UP?-1:k&NAMCO_INPUT_P1_DOWN?1:0;pickLevel(N.level+go);}return;}
+    else{const int go=w==VK_PRIOR?-9:w==VK_NEXT?9:w==VK_HOME?-Progress::LEVELS:w==VK_END?Progress::LEVELS:k&NAMCO_INPUT_P1_UP?-1:k&NAMCO_INPUT_P1_DOWN?1:0;if(go)pickLevel(abs(go)==Progress::LEVELS?(go<0?1:(int)Progress::LEVELS):N.ring.step(N.level,go,clock_));}return;}
   if((N.screen==Menu::COLOR||(N.screen==Menu::END&&L.state!=Online::OFF))&&w!=VK_RETURN&&w!=VK_ESCAPE){bool duo=L.state==Online::OFF;for(int p=0;p<(duo?2:1);p++){uint32_t k=duo?way(p,w):d|way(0,w);int m=k==NAMCO_INPUT_P1_RIGHT?1:k==NAMCO_INPUT_P1_LEFT?-1:0;if(m)turnColor(m,p);}if(duo&&w=='C'&&!way(0,w)&&!way(1,w))swapKeys();return;}
   if(N.screen==Menu::MODES||N.screen==Menu::SOLO){const bool here=L.state==Online::OFF,solo=N.screen==Menu::SOLO;const uint32_t k=d|way(0,w);if(w==VK_ESCAPE)back();else if(!here&&(L.me||L.go))return;else if(w==VK_RETURN){play(Sounds::OK);save();if(!here)L.launch();else if(solo)play(1);else if(N.duo.mode==Rules::TURNS)play(2);else N.screen=Menu::COLOR;}else if(w=='M'&&solo)muteKey();else if(k&(NAMCO_INPUT_P1_UP|NAMCO_INPUT_P1_DOWN)){const int n=solo?Menu::ALONE:Menu::lines(here?N.duo:L.rules);N.line=(N.line+(k==NAMCO_INPUT_P1_DOWN?1:n-1))%n;play(Sounds::MOVE);}else if(k)setRule(N.line,k==NAMCO_INPUT_P1_RIGHT?1:-1);return;}
   if(d&&(N.screen==Menu::END||N.screen==Menu::RECORD))return;
@@ -438,7 +439,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   // F10, a deux. Windows garde sinon cette touche pour les menus.
   case WM_SYSKEYDOWN:if(w==VK_F10){if(!(l&(1<<30))&&!inMenu&&L.state==Online::PLAY&&L.s&&!L.me){L.s->pord();play(Sounds::CHANGE);}else if(!(l&(1<<30))&&!inMenu&&L.state==Online::OFF&&together&&!halted()){called=6;play(Sounds::CHANGE);}return 0;}break;
   case WM_SYSKEYUP:if(w==VK_F10)return 0;break;
-  case WM_MOUSEWHEEL:if(inMenu&&N.screen==Menu::PROFILE&&!N.stats&&!V.ui.opened()&&!V.ui.asking())pickLevel(N.level-3*GET_WHEEL_DELTA_WPARAM(w)/WHEEL_DELTA);return 0;
+  case WM_MOUSEWHEEL:if(inMenu&&N.screen==Menu::PROFILE&&!N.stats&&!V.ui.opened()&&!V.ui.asking())if(const int go=N.ring.turn(GET_WHEEL_DELTA_WPARAM(w),3))pickLevel(N.ring.step(N.level,go,clock_),true);return 0;
   case WM_KEYUP:keys.up(way(0,w));keys2.up(way(1,w));return 0;
   case WM_KILLFOCUS:keys.clear();keys2.clear();return 0;
   case WM_ENTERSIZEMOVE:SetTimer(h,1,15,0);return 0;

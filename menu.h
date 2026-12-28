@@ -8,6 +8,7 @@
 #include "online.h"
 #include "fruits.h"
 #include "progress.h"
+#include "ring.h"
 
 struct Menu {
   uint32_t* img = nullptr; const namco_t* m = nullptr;
@@ -38,8 +39,9 @@ struct Menu {
   static double factorOf(int v) { return v == 0 ? .75 : v == 2 ? 1.25 : 1; }
   double factor() const { return factorOf(speed); }
   int lift = 0; uint32_t clear = 0;             // decalage et transparence (octet haut) de ce qui se dessine : apparitions
+  int roof = 0, ground = 288;                   // rien ne se dessine hors de ces lignes : listes qui defilent
   int ox = 0, oy = 0; bool twice = false;       // lettres deux fois plus grandes, a partir de ox, oy
-  void px(int x, int y, uint32_t c) { if (twice) { twice = false; for (int i = 0; i < 4; i++) px(2 * x - ox + (i & 1), 2 * y - oy + (i >> 1), c); twice = true; return; } y += lift; if (x >= 0 && x < 224 && y >= 0 && y < 288) img[y * 224 + x] = c | clear; }
+  void px(int x, int y, uint32_t c) { if (twice) { twice = false; for (int i = 0; i < 4; i++) px(2 * x - ox + (i & 1), 2 * y - oy + (i >> 1), c); twice = true; return; } y += lift; if (x >= 0 && x < 224 && y >= roof && y < ground) img[y * 224 + x] = c | clear; }
   // pixel (0..3) d'un bloc de 8x4 de la ROM graphique, coordonnees de l'ecran couche
   static int bits(const uint8_t* p, int x, int y) { int b = p[y]; return ((b >> (7 - x) & 1) << 1) | (b >> (3 - x) & 1); }
   int tilePx(int code, int px, int py) const { int x = py, y = 7 - px; return bits(m->rom_gfx + code * 16 + (x < 4 ? 8 : 0), x & 3, y); }
@@ -118,7 +120,7 @@ struct Menu {
   void pacman(int x, int y, uint32_t col = YELLOW, bool still = false) {
     static const int frame[4] = {0x2C, 0x2E, 0x2C, 0x30}; int code = still ? 0x2E : frame[(int)(t * 12) & 3], l = 0, r = 0;
     for (int j = 0; j < 16; j++) for (int i = 0; i < 8; i++) { l += spritePx(0x2C, i, j) != 0; r += spritePx(0x2C, 15 - i, j) != 0; }
-    for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) if (spritePx(code, r > l ? 15 - i : i, j)) { px(x + i, y + j, col); int X = x + i, Y = y + j + lift; if (X >= 0 && X < 224 && Y >= 0 && Y < 288) actor[Y * 224 + X] = 1; }
+    for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) if (spritePx(code, r > l ? 15 - i : i, j)) { px(x + i, y + j, col); int X = x + i, Y = y + j + lift; if (X >= 0 && X < 224 && Y >= roof && Y < ground) actor[Y * 224 + X] = 1; }
   }
   void setName(const std::wstring& raw) {
     std::wstring s; for (wchar_t c : raw) if ((c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') || c == L'-' || c == L'.' || c == L' ') s += c; else if (c == L'_') s += L'-';
@@ -221,11 +223,11 @@ struct Menu {
     whole(); if (opening()) zones.clear();
   }
   // ---- profil : niveaux finis et a finir, avec leur meilleur temps, et statistiques.
-  Progress did; int level = 1; bool stats = false;  // level : niveau choisi dans la liste
+  Progress did; int level = 1; bool stats = false; Ring ring{Progress::LEVELS};  // level : niveau choisi dans la liste, toujours au milieu
   void fruit(const Fruit& f, int x, int y) {         // quatre cases : en haut a droite, en haut a gauche, en bas a droite, en bas a gauche
     const uint8_t* pal = &m->palette_cache[(m->pal_select << 8) | (m->clut_select << 7)] + (f.color & 31) * 4;
     for (int q = 0; q < 4; q++) for (int j = 0; j < 8; j++) for (int i = 0; i < 8; i++) if (int v = tilePx(f.tile + q, i, j)) {
-      const uint32_t c = m->hw_colors[pal[v] & 31], rgb = (c & 255) << 16 | (c & 0xFF00) | (c >> 16 & 255); if (rgb) { const int X = x + (q & 1 ? 0 : 8) + i, Y = y + (q & 2 ? 8 : 0) + j; px(X, Y, rgb); actor[Y * 224 + X] = 1; }
+      const uint32_t c = m->hw_colors[pal[v] & 31], rgb = (c & 255) << 16 | (c & 0xFF00) | (c >> 16 & 255); if (rgb) { const int X = x + (q & 1 ? 0 : 8) + i, Y = y + (q & 2 ? 8 : 0) + j; px(X, Y, rgb); if (Y >= roof && Y < ground) actor[Y * 224 + X] = 1; }
     }
   }
   void ending(const std::wstring& s, int y, uint32_t c) { const int x = 216 - 8 * (int)s.size(); for (size_t i = 0; i < s.size(); i++) glyph(s[i], x + 8 * (int)i, y, c); } // texte cale a droite
@@ -237,13 +239,16 @@ struct Menu {
     button(tr(L"ÉCHAP: RETOUR"), 275, GREY, 0x1B);
   }
   void levels() {
-    enum { ROWS = 9, TOP = 66, STEP = 18 }; const bool e = easy != 0; const auto v = Fruit::all(m); const int first = std::max(1, std::min(Progress::LEVELS - ROWS + 1, level - ROWS / 2));
+    enum { ROWS = 9, TOP = 66, STEP = 18 }; const bool e = easy != 0; const auto v = Fruit::all(m); const double place = ring.glide(level, t);
     line = -1; hardness(0, 36, e, true); centre(std::to_wstring(did.finished(e)) + L"/" + std::to_wstring(Progress::LEVELS - 1) + tr(L" FINIS"), 50, CYAN);
-    for (int i = 0; i < ROWS; i++) {
-      const int n = first + i, y = TOP + STEP * i; const bool on = n == level, can = did.open(e, n); const uint32_t ms = did.best[e][n], c = on ? YELLOW : over(LEVEL, n) ? WHITE : can ? ORANGE : GREY;
-      zone(0, y, 224, STEP, LEVEL, n); if (on) pacman(4, y); fruit(Fruit::of(v, n), 28, y); const std::wstring s = std::to_wstring(n); for (size_t k = 0; k < s.size(); k++) glyph(s[k], 52 + 8 * (int)k, y + 4, c);
+    const int base = (int)place, slide = (int)std::lround((place - base) * STEP), middle = TOP + STEP * (ROWS / 2); roof = TOP; ground = TOP + STEP * ROWS;
+    for (int i = -ROWS / 2; i <= ROWS / 2 + 1; i++) {
+      const int n = ring.wrap(base + i), y = middle + STEP * i - slide, y0 = std::max(y, roof), y1 = std::min(y + STEP, ground); if (y0 >= y1) continue; const bool on = n == level, can = did.open(e, n); const uint32_t ms = did.best[e][n], c = on ? YELLOW : over(LEVEL, n) ? WHITE : can ? ORANGE : GREY;
+      zone(0, y0, 224, y1 - y0, LEVEL, n); if (n == 1) for (int x = 24; x < 216; x++) px(x, y - 2, BLUE);   // le tour de la liste
+      fruit(Fruit::of(v, n), 28, y); const std::wstring s = std::to_wstring(n); for (size_t k = 0; k < s.size(); k++) glyph(s[k], 52 + 8 * (int)k, y + 4, c);
       if (ms) ending(Progress::text(ms, true), y + 4, on ? WHITE : CYAN); else ending(n == Progress::LEVELS ? L"BUG!" : can ? tr(L"À FAIRE") : L"- - -", y + 4, on ? WHITE : GREY);
     }
+    roof = 0; ground = 288; pacman(4, middle);
     if (did.open(e, level)) button(tr(L"ENTRÉE POUR JOUER"), 238, YELLOW, 13, blink()); else centre(tr(L"FINIS CEUX D'AVANT"), 238, GREY);
     if (hasDemo()) button(tr(L"D: DÉMO DU RECORD"), 255, PINK, 'D');
   }
