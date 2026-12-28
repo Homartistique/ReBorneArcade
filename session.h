@@ -37,7 +37,7 @@ struct Session {
     // image confirmee : on garde une empreinte par seconde pour verifier que les deux PC sont d'accord
     uint8_t a = me ? guess : in[0][frame % RING], b = me ? in[1][frame % RING] : guess;
     g->duoFrame(a, b); frame++;
-    if (g->over()) { if (overSince < 0) { overSince = frame; finalScore[0] = g->score(0); finalScore[1] = g->score(1); } } else overSince = -1;
+    if (g->over()) { if (overSince < 0) { overSince = frame; finalScore[0] = g->result(0); finalScore[1] = g->result(1); } } else overSince = -1;
   }
   void replay() {
     if (redo < frame) {

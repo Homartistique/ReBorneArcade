@@ -29,16 +29,19 @@ struct Update {
     if (!CreateProcessW(exe.c_str(), &line[0], 0, 0, FALSE, 0, 0, dir.c_str(), &s, &p)) return false; CloseHandle(p.hThread); CloseHandle(p.hProcess); return true;
   }
 
-  // vrai si a est plus recente que b ; "v1.10.0" et "1.10.0" se valent
-  static bool newer(const std::string& a, const std::string& b) { int x[3], y[3]; if (!numbers(a, x) || !numbers(b, y)) return false; for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] > y[i]; return false; }
-  static bool numbers(const std::string& s, int v[3]) { int n = 0; const char* p = s.c_str(); if (*p == 'v') p++; return s.size() < 16 && sscanf(p, "%5d.%5d.%5d%n", v, v + 1, v + 2, &n) == 3 && !p[n] && v[0] >= 0 && v[1] >= 0 && v[2] >= 0; }
+  // vrai si a est plus recente que b ; "v1.10.0" et "1.10.0" se valent ; "1.3.0-beta.2" vient avant "1.3.0"
+  static bool newer(const std::string& a, const std::string& b) { int x[4], y[4]; if (!numbers(a, x) || !numbers(b, y)) return false; for (int i = 0; i < 4; i++) if (x[i] != y[i]) return x[i] > y[i]; return false; }
+  static bool numbers(const std::string& s, int v[4]) {
+    int n = 0, e = 0; const char* p = s.c_str(); if (*p == 'v') p++; if (s.size() >= 24 || sscanf(p, "%5d.%5d.%5d%n", v, v + 1, v + 2, &n) != 3) return false;
+    v[3] = 1 << 30; if (p[n]) { if (sscanf(p + n, "-beta.%5d%n", v + 3, &e) != 1 || p[n + e]) return false; } return v[0] >= 0 && v[1] >= 0 && v[2] >= 0 && v[3] >= 0;
+  }
   // Valeur du premier "cle": "..." a partir de from, vide si absente.
   static std::string value(const std::string& j, const std::string& key, size_t from, size_t* at = nullptr) {
     size_t p = j.find("\"" + key + "\"", from); if (p == std::string::npos) return ""; p += key.size() + 2; while (p < j.size() && (j[p] == ' ' || j[p] == ':')) p++; if (p >= j.size() || j[p] != '"') return "";
     size_t e = j.find('"', p + 1); if (e == std::string::npos) return ""; if (at) *at = e; return j.substr(p + 1, e - p - 1);
   }
   bool read(const std::string& j) {
-    std::string tag = value(j, "tag_name", 0); int v[3]; if (!numbers(tag, v)) return false; version = tag[0] == 'v' ? tag.substr(1) : tag; url.clear(); digest.clear();
+    std::string tag = value(j, "tag_name", 0); int v[4]; if (!numbers(tag, v)) return false; version = tag[0] == 'v' ? tag.substr(1) : tag; url.clear(); digest.clear();
     size_t p = j.find("\"assets\""); while (p != std::string::npos) { size_t e = p; std::string n = value(j, "name", p, &e); if (e == p) break; if (n == FILE_) { digest = value(j, "digest", e); url = value(j, "browser_download_url", e); break; } p = e; }
     return true;
   }

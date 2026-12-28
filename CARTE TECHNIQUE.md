@@ -24,7 +24,11 @@
 | 4DA0 à 4DA3 | place des fantômes ; 1 = dehors |
 | 4DAC à 4DAF | fantôme mangé (0 = vivant) |
 | 4DD0 | nombre de fantômes mangés de suite |
-| 4DD2, 4DD3 | place du fruit |
+| 4DD2, 4DD3 | place du fruit ; revient à 0 quand il est mangé (4DD4, sa valeur, reste un moment) |
+| 4DBD, 4DBE | durée d'une super-pastille |
+| 4E0E | pastilles mangées ; F4 = niveau fini |
+| 4E6F ; 4E73, 4E74 | vies et difficulté de départ, lues au lancement d'une partie |
+| 4E83, 4E87 | bit 0 : vie en plus déjà donnée |
 | 4DCB, 4DCC | temps restant de la super-pastille |
 | 4DC0 | dessin des fantômes, 0 ou 1 |
 | 4E0A, 4E0B | adresse de la difficulté du niveau (la valeur 14 est la dernière) |
@@ -51,8 +55,14 @@ Place à l'écran : `x = 240 - x mémoire`, `y = y mémoire + 16`. À deux : `G.
 | Écrans du menu, vies, 3 2 1 | `menu.h` |
 | Départ, mode facile, vitesse | `game.h` ; paliers de vie vérifiés par `test/palier.cpp` (sans ROM) |
 | Deux joueurs, en ligne | `duo.h`, `session.h`, `online.h` |
+| Modes en ligne, manches, réglages | `match.h`, `matchFrame` dans `game.h`, `fight` dans `duo.h`, `modes` et `match` dans `menu.h` ; test : `test/modes.cpp` avec la vraie ROM |
 | Son 3D ; sons du menu | `espace.h` ; `sons.h`, `bruits.h` |
 | Traductions | `lang.h` |
 
 ## Étapes entre deux niveaux (4E04)
 0C fini, 0E à 1C clignotement, 1E effacement, 20 intermède, 22 passage au niveau suivant (4E13 + 1), 23 READY, 25 retour à 3. Après une mort : 4.
+Manche suivante sans intermède : 4E13 = 0, puis 4E04 = 1E ; à l'étape 23, écrire le niveau voulu (4E13) et sa difficulté (4E0A).
+Places des super-pastilles dans `video_ram` : 64, 78, 384, 398 (case 14 ; pastille 10, vide 40).
+
+## Versions
+`X.Y.Z-beta.N` pour les essais, `X.Y.Z` une fois validée, une branche `version-X.Y.Z`. Une bêta passe avant la version finale dans les mises à jour.

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include "match.h"
 #include "pord.h"
 
 struct DuoState {
@@ -15,6 +16,7 @@ struct DuoState {
   uint8_t beat = 0;                  // sons : quarts de pas restants, voir Duo::den
   struct Pop { uint8_t y, x, shape, color, left; } pop = {}; // points d'un fantome mange, affiches sans arreter le jeu
   Pord pord;                         // niveau cache
+  Match match;                       // versus et 1 contre 1
   struct Shown { uint8_t y, x, shape; bool on; } shown[2] = {}; // sprites a afficher, avec le meme retard d'une image que la borne
 };
 
@@ -51,7 +53,7 @@ struct Duo {
     auto put = [&](int at, std::initializer_list<int> b) { for (int v : b) r[at++] = (uint8_t)v; };
     // contact avec les fantomes : 171D et 1789 pour chacun
     put(0x1039, {0xCD,0x90,0x0F, 0,0,0});
-    put(0x0F90, {0x32,0xE0,0x50, 0xCD,0x1D,0x17, 0xCD,0x89,0x17, 0x3A,0xA4,0x4D, 0xA7, 0xC0,
+    put(0x0F90, {0x32,0xE7,0x50, 0xCD,0x1D,0x17, 0xCD,0x89,0x17, 0x3A,0xA4,0x4D, 0xA7, 0xC0,
                  0x32,0xE5,0x50, 0xCD,0x1D,0x17, 0xCD,0x89,0x17, 0x32,0xE6,0x50, 0xC9});
     // deplacement : 1806 pour chacun
     put(0x1044, {0xCD,0xB0,0x0F});
@@ -69,25 +71,27 @@ struct Duo {
   }
 
   void swap() { const uint16_t* v = vars(); for (int i = 0; i < DuoState::N; i++) { uint8_t t = ram(v[i]); ram(v[i]) = s.other[i]; s.other[i] = t; } s.swapped = !s.swapped; }
-  void use(bool second) { if (s.swapped != second) swap(); m->in0 = (m->in0 & 0xF0) | stick(s.in[owner(second)]); }
-  // F10 en ligne.
-  bool pord() const { return s.pord.round(); }
+  void use(bool second) { if (s.swapped != second) swap(); const Match& k = s.match; m->in0 = (m->in0 & 0xF0) | (k.duel() && k.bump[second] ? k.away[second] : stick(s.in[owner(second)])); }
+  // Un des deux joueurs dirige un fantome (personnage 1) : versus, ou F10 en ligne.
+  bool pord() const { return s.pord.round() || s.match.versus(); }
   int owner(int entity) const { return pord() ? (entity ? s.pord.who : !s.pord.who) : entity; }   // joueur qui dirige ce personnage
   int entity(int player) const { return pord() ? player == s.pord.who : player; }                // personnage de ce joueur
   void mark() { s.before[0] = ram(0x4D08); s.before[1] = ram(0x4D09); }
 
   // Les deux Pac-Man se bloquent : un pas qui rapproche a moins de 12 pixels est annule.
   static int gap(int ay, int ax, const uint8_t* o) { return abs(ay - o[0]) + abs(ax - o[1]); }
-  void collide() {
+  bool collide() {
     int y = ram(0x4D08), x = ram(0x4D09), oy = s.before[0], ox = s.before[1];
-    if (y == oy && x == ox) return;
-    if (abs(y - s.other[0]) >= 12 || abs(x - s.other[1]) >= 12 || gap(y, x, s.other) >= gap(oy, ox, s.other)) return;
-    ram(0x4D08) = (uint8_t)oy; ram(0x4D09) = (uint8_t)ox; ram(0x4D39) = (uint8_t)((oy >> 3) + 0x20); ram(0x4D3A) = (uint8_t)((ox >> 3) + 0x1E);
+    if (y == oy && x == ox) return false;
+    if (abs(y - s.other[0]) >= 12 || abs(x - s.other[1]) >= 12 || gap(y, x, s.other) >= gap(oy, ox, s.other)) return false;
+    ram(0x4D08) = (uint8_t)oy; ram(0x4D09) = (uint8_t)ox; ram(0x4D39) = (uint8_t)((oy >> 3) + 0x20); ram(0x4D3A) = (uint8_t)((ox >> 3) + 0x1E); return true;
   }
 
   void trap(int n) {
     if (n == 4) { int k = 0; if (!hush) { s.beat += 4; k = s.beat / den; s.beat %= den; } ram(0x4DF8) = (uint8_t)k; return; }
     if (!s.on) return;
+    if (s.match.duel() && n != 3) { fight(n); return; }
+    if (n == 7) n = 0;
     if (pord() && n != 3) { hunt(n); return; }
     if (n == 0) { use(false); ram(0x4E09) = 0; if (s.fresh) refresh(); mark(); }
     else if (n == 1 || n == 5) { collide(); use(true); ram(0x4E09) = 1; mark(); }
@@ -124,10 +128,10 @@ struct Duo {
     }
   }
 
-  // ---- F10 en ligne
+  // ---- un joueur dirige un fantome
   uint8_t under[9] = {}, bonus = 0, still[DuoState::N] = {}; int cells[9] = {}, covered = 0;
   void cover() {
-    const int y = s.swapped ? ram(0x4D39) : s.other[2], x = s.swapped ? ram(0x4D3A) : s.other[3]; covered = 0;
+    const int y = ram(0x4D39), x = ram(0x4D3A); covered = 0;
     for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { const int a = (x + i - 0x20) * 32 + y + j - 0x20 + 0x40; if (a < 0x40 || a >= 0x3C0) continue; uint8_t& c = m->video_ram[a]; if (c == 0x10 || c == 0x14) { cells[covered] = a; under[covered++] = c; c = 0x40; } }
     bonus = ram(0x4DD4); ram(0x4DD4) = 0;
   }
@@ -142,9 +146,10 @@ struct Duo {
       uncover(); use(false); ram(0x4E09) = 0; aim(); banish();
     } else if (n == 6) { ram(0x4E09) = 0; meet(); }
   }
+  int kept() const { return s.match.on() ? (1 << s.match.ghosts) - 1 : s.pord.keep; } // fantomes de la borne en jeu
   void banish() {
-    if (!pord() || ram(0x4E04) != 3) return;
-    for (int g = 0; g < 4; g++) if (!(s.pord.keep >> g & 1)) {
+    if (!(pord() || s.match.duel()) || ram(0x4E04) != 3) return;
+    for (int g = 0; g < 4; g++) if (!(kept() >> g & 1)) {
       ram(0x4D00 + 2 * g) = ram(0x4D01 + 2 * g) = 0; ram(0x4DA0 + g) = 1; ram(0x4DAC + g) = 0;
       for (int a : {0x4D0A, 0x4D31}) { ram(a + 2 * g) = 0x2F; ram(a + 1 + 2 * g) = 0x2E; }
     }
@@ -157,7 +162,63 @@ struct Duo {
     const bool same = ram(0x4D39) == s.other[2] && ram(0x4D3A) == s.other[3], close = abs(ram(0x4D08) - s.other[0]) < 5 && abs(ram(0x4D09) - s.other[1]) < 5;
     if (!same && !close) return;
     if (!p.scared) { ram(0x4DA4) = ram(0x4DA5) = 1; return; }
-    p.scared = 0; p.away = Pord::AWAY; ram(0x4EBC) |= 8; use(true); place(HOME, 0x94, 2, 0x00, 0x01); use(false);
+    p.scared = 0; p.away = Pord::AWAY; ram(0x4EBC) |= 8; if (s.match.versus()) points(owner(0), 4); use(true); place(HOME, 0x94, 2, 0x00, 0x01); use(false);
+  }
+  // Points en centaines, dans le score BCD de la borne ; ils s'affichent avec la pastille suivante.
+  void points(int player, int hundreds) { for (int i = 1; i < 3 && hundreds; i++) { uint8_t& b = ram(0x4E80 + 4 * player + i); int v = (b >> 4) * 10 + (b & 15) + hundreds; hundreds = v / 100; b = (uint8_t)(v / 10 % 10 << 4 | v % 10); } }
+
+  // ---- 1 contre 1 : une seule super-pastille. Celui qui la prend devient geant et peut manger l'autre et les fantomes.
+  int left() { return ram(0x4DA6) ? ram(0x4DCB) | ram(0x4DCC) << 8 : 0; }
+  bool weak(int e) const { return s.match.power && s.match.power != e + 1; }
+  void watch() { s.match.timer = (uint16_t)left(); s.match.fruit = ram(0x4DD2); }
+  // Apres le deplacement du joueur e : vient-il de prendre la super-pastille, ou le fruit qui remplit le labyrinthe ?
+  void took(int e) { Match& k = s.match; if (left() > k.timer) k.power = (uint8_t)(e + 1); if (k.fruit && !ram(0x4DD2)) refill(); }
+  // Sans la super-pastille, on traverse les fantomes bleus : le joueur est cache pendant que la borne cherche les contacts.
+  void hide(int e) {
+    Match& k = s.match; k.hidden = false; if (!weak(e) || !ram(0x4DA6)) return;
+    for (int g = 0; g < 4; g++) if (!ram(0x4DA7 + g) && !ram(0x4DAC + g) && ram(0x4D31 + 2 * g) == ram(0x4D39) && ram(0x4D32 + 2 * g) == ram(0x4D3A)) return;
+    static const uint16_t v[4] = {0x4D08, 0x4D09, 0x4D39, 0x4D3A}; for (int i = 0; i < 4; i++) { k.hid[i] = ram(v[i]); ram(v[i]) = 0xF8; } k.hidden = true;
+  }
+  void unhide() { Match& k = s.match; if (!k.hidden) return; k.hidden = false; static const uint16_t v[4] = {0x4D08, 0x4D09, 0x4D39, 0x4D3A}; for (int i = 0; i < 4; i++) ram(v[i]) = k.hid[i]; }
+  // Le joueur sans pouvoir perd un pas sur quatre.
+  bool drag(int e) const { return weak(e) && !s.match.slow; }
+  void brake(int e) { if (!drag(e)) return; const uint16_t* v = vars(); cover(); for (int i = 0; i < DuoState::N; i++) still[i] = ram(v[i]); }
+  void release(int e) { if (!drag(e)) return; const uint16_t* v = vars(); for (int i = 0; i < DuoState::N; i++) ram(v[i]) = still[i]; uncover(); }
+  void fight(int n) {
+    Match& k = s.match;
+    if (n == 7) { use(false); ram(0x4E09) = 0; if (!ram(0x4DA6)) k.power = 0; hide(0); }
+    else if (n == 5) { unhide(); use(true); ram(0x4E09) = 1; hide(1); }
+    else if (n == 6) { unhide(); ram(0x4E09) = 0; if (!ram(0x4DA4) && !ram(0x4DA5)) { use(false); touch(); } aim(); }
+    else if (n == 0) { use(false); ram(0x4E09) = 0; if (s.fresh) refresh(); banish(); k.slow = (k.slow + 1) & 3; mark(); watch(); brake(0); }
+    else if (n == 1) { release(0); took(0); if (!k.power && collide()) bounce(); use(true); ram(0x4E09) = 1; mark(); watch(); brake(1); }
+    else if (n == 2) { release(1); took(1); if (!k.power && collide()) bounce(); use(false); ram(0x4E09) = 0; aim(); banish(); }
+  }
+  // Le geant touche l'autre joueur : la borne joue sa mort habituelle, avec les variables de la victime.
+  void touch() {
+    if (!s.match.power || abs(ram(0x4D08) - s.other[0]) >= 11 || abs(ram(0x4D09) - s.other[1]) >= 11) return;
+    use(s.match.power == 1); ram(0x4DA4) = ram(0x4DA5) = 1;
+  }
+  // Deux joueurs de meme force se cognent : chacun repart en arriere un instant.
+  void bounce() {
+    Match& k = s.match; const int e = s.swapped, dy = ram(0x4D08) - s.other[0], dx = ram(0x4D09) - s.other[1]; const bool tall = abs(dy) > abs(dx);
+    k.away[e] = tall ? (dy < 0 ? 1 : 8) : (dx > 0 ? 2 : 4); k.away[!e] = tall ? (dy < 0 ? 8 : 1) : (dx > 0 ? 4 : 2); k.bump[0] = k.bump[1] = Match::BUMP; ram(0x4EBC) |= 4;
+  }
+  // Labyrinthe plein, avec une super-pastille a une des quatre places.
+  static const uint16_t* corners() { static const uint16_t c[4] = {0x64, 0x78, 0x384, 0x398}; return c; }
+  void refill() {
+    Match& k = s.match; uint32_t h = (ram(0x4DC9) | ram(0x4DCA) << 8) * 2654435761u ^ (uint32_t)(k.clock + 7919 * k.round) * 40503u; h ^= h >> 15;
+    for (int i = 0; i < 0x400; i++) if (k.board[i >> 3] >> (i & 7) & 1) m->video_ram[i] = 0x10;
+    for (int i = 0; i < 4; i++) m->video_ram[corners()[i]] = i == (int)(h >> 7 & 3) ? 0x14 : 0x40;
+    ram(0x4E0E) = ram(0x4E0C) = ram(0x4E0D) = 0;
+  }
+  void deal() { Match& k = s.match; memset(k.board, 0, sizeof k.board); for (int i = 0x40; i < 0x3C0; i++) if (m->video_ram[i] == 0x10) k.board[i >> 3] |= 1 << (i & 7); refill(); }
+  // Double la taille du personnage e, retrouve dans l'image par sa marque.
+  void enlarge(int e) {
+    const int mark = e ? GREEN : FIRST, W = NAMCO_FRAMEBUFFER_WIDTH; int a0 = 1 << 20, a1 = -1, b0 = 1 << 20, b1 = -1;
+    for (int a = 0; a < 224; a++) for (int b = 0; b < 288; b++) if (m->fb[a * W + b] & mark) { if (a < a0) a0 = a; if (a > a1) a1 = a; if (b < b0) b0 = b; if (b > b1) b1 = b; }
+    if (a1 < 0 || a1 - a0 > 15 || b1 - b0 > 15) return;
+    uint8_t cut[16][16] = {}; const int h = a1 - a0 + 1, w = b1 - b0 + 1; for (int a = 0; a < h; a++) for (int b = 0; b < w; b++) { uint8_t f = m->fb[(a0 + a) * W + b0 + b]; if (f & mark) cut[a][b] = f; }
+    for (int a = 0; a < 2 * h; a++) for (int b = 0; b < 2 * w; b++) { const int A = a0 - h / 2 + a, B = b0 - w / 2 + b; if (cut[a / 2][b / 2] && A >= 0 && A < 224 && B >= 0 && B < 288) m->fb[A * W + B] = cut[a / 2][b / 2]; }
   }
   void drawPord(int y, int x) {
     const Pord& p = s.pord; const int dir = s.swapped ? ram(0x4D30) : s.other[10], step = ram(0x4DC0) & 1; const uint8_t X = (uint8_t)(x + 7), Y = (uint8_t)(8 - y);
@@ -200,5 +261,6 @@ struct Duo {
     if (remote >= 0) remote = entity(remote);
     if (s.pop.left) namco_draw_sprite(m, (uint8_t)(s.pop.x + 7), (uint8_t)(8 - s.pop.y), s.pop.shape, s.pop.color, 0);
     for (int p = 1; p >= 0; p--) if (s.shown[p].on) { auto& h = s.shown[p]; int y = h.y + (p == remote ? dy : 0), x = h.x + (p == remote ? dx : 0); if (p && pord()) drawPord(y, x); else namco_draw_sprite(m, (uint8_t)(x + 7), (uint8_t)(8 - y), h.shape, 9, p ? GREEN : FIRST); spot[p][0] = x; spot[p][1] = y; }
+    if (s.match.power && !special()) enlarge(s.match.power - 1);
   }
 };
