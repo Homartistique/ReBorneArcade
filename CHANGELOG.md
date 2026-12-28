@@ -10,6 +10,7 @@ New Solo, Multi, Online menu, and three two-player modes with their own settings
 - En ligne, la difficulté et la vitesse sont retenues d'une partie à l'autre.
 - Une barre sous le labyrinthe montre le temps restant de la super-pastille.
 - Mode performance : fond opaque, sans flou, transparence ni ombre. Opacité, flou et captures d'écran sont grisés.
+- Fantômes mangés en série : le bruit est de plus en plus aigu, jusqu'au sixième. Une nouvelle super-pastille prise à temps prolonge la série. En Son 3D, il est plus fort, avec de l'écho.
 - Les boutons en haut à droite sont dessinés en gros pixels.
 - Corrigé : en passant en plein écran, une image figée du jeu pouvait rester dans le fond.
 

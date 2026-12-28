@@ -136,6 +136,7 @@ typedef struct {
     int sample_counter;
     uint32_t freq_scale;    // altered: 16.16 pitch factor, compensates a changed emulation speed
     uint8_t series, series_next;    // altered: ghosts eaten in a row while that sound plays (0: another sound), now and at the next frame
+    uint8_t chain, counted;                 // altered: length of the series, last count of the game
     float volume;
     struct {
         uint32_t frequency; // 20-bit frequency
@@ -550,17 +551,22 @@ void namco_reset(namco_t* sys) {
     z80_reset(&sys->cpu);
 }
 
-// altered: the "ghost eaten" sound climbs with each ghost of a series. The game computes
-// a sound during one frame and sends it to the chip at the next one, hence the one-frame delay.
-#ifndef NAMCO_CLIMB
-#define NAMCO_CLIMB 73562, 82570, 92682     // second to fourth ghost: 2, 4 and 6 semitones (16.16)
-#endif
+// altered: the "ghost eaten" sound climbs with each ghost of a series. The points start again with each energizer, as they always
+// did, but the sound goes on climbing when the next energizer is taken before the end of the first one. From the sixth ghost on, it stays at the top.
+// The game computes a sound during one frame and sends it to the chip at the next one, hence the one-frame delay.
+#define NAMCO_CLIMB 0x10000, 0x10000, 73562, 82570, 92682, 104032, 116772     // none, then first to sixth ghost: 0 to 10 semitones (16.16)
+#define NAMCO_SERIES_MAX (6)
 static void _namco_series(namco_t* sys) {
     namco_sound_t* snd = &sys->sound;
-    const uint8_t effects = sys->main_ram[0x2BC], count = sys->main_ram[0x1D0];     // 4EBC, 4DD0
+    const uint8_t effects = sys->main_ram[0x2BC], count = sys->main_ram[0x1D0], power = sys->main_ram[0x1A6];     // 4EBC, 4DD0, 4DA6
+    if (!power) snd->chain = 0;
+    if (count < snd->counted) snd->counted = 0;     // new energizer, maybe with a ghost eaten during the same frame
+    if (count > snd->counted) snd->chain += count - snd->counted;
+    if (snd->chain > NAMCO_SERIES_MAX) snd->chain = NAMCO_SERIES_MAX;
+    snd->counted = count;
     snd->series = snd->series_next;
     if ((effects >> 3) != 1) { snd->series_next = 0; return; }
-    const uint8_t n = count < 1 ? 1 : (count > 4 ? 4 : count);
+    const uint8_t n = snd->chain < 1 ? 1 : snd->chain;
     if (n > snd->series_next) snd->series_next = n;
 }
 
@@ -989,7 +995,7 @@ static void _namco_sound_wr(namco_t* sys, uint16_t addr, uint8_t data) {
 }
 
 static void _namco_sound_tick(namco_t* sys) {
-    static const uint32_t climb[5] = { 0x10000, 0x10000, NAMCO_CLIMB };
+    static const uint32_t climb[NAMCO_SERIES_MAX + 1] = { NAMCO_CLIMB };
     namco_sound_t* snd = &sys->sound;
     // tick the sound chip?
     snd->tick_counter--;

@@ -22,7 +22,7 @@ struct Espace {
   // Un echantillon : in = les trois voix, out = gauche, droite.
   void mix(const float in[3], float out[2]) {
     if (!mode) { out[0] = out[1] = in[0] + in[1] + in[2]; return; }
-    out[0] = out[1] = 0; float dry[3]; lift += ((series ? 1 + (series - 1) * .15f : 0) - lift) * .004f; const float send = in[2] * lift; // glisse en 6 ms
+    out[0] = out[1] = 0; float dry[3]; lift += ((series ? 1 + (std::min(series, 4) - 1) * .15f : 0) - lift) * .004f; const float send = in[2] * lift; // glisse en 6 ms
     for (int k = 0; k < 3; k++) {
       Voice& o = v[k]; o.s += (o.side - o.s) * .0012f; o.f += (o.front - o.f) * .0012f; o.w += ((mode == 2 ? o.wall : 0) - o.w) * .0004f; // glisse en 20 ms environ
       o.dull += (in[k] - o.dull) * .10f; const float raw = k == 2 ? in[k] * (1 + .4f * std::min(1.f, lift)) : in[k]; float s = raw + (o.dull * .95f - raw) * o.w; dry[k] = s;      // derriere un mur, il ne reste que les graves
