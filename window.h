@@ -20,18 +20,18 @@ struct Surface {
 };
 #include "neon.h"
 #include "trail.h"
-// Temps restant de la super-pastille, sous le plateau : part de 0 a 1, couleur, presence de 0 a 1, eclair des dernieres secondes.
-struct Gauge { float part = 0, show = 0; uint32_t rgb = 0; bool flash = false; bool operator==(const Gauge& o) const { return part == o.part && show == o.show && rgb == o.rgb && flash == o.flash; } };
+// Temps restant de la super-pastille, sous le plateau : part de 0 a 1.
+struct Gauge { float part = 0; bool show = false; bool operator==(const Gauge& o) const { return part == o.part && show == o.show; } };
 struct Picture { Gauge gauge; const uint32_t *game = nullptr, *strip = nullptr; int stripW = 0; const uint32_t* ask = nullptr; Neon* fx = nullptr; struct Aura { float x = 0, y = 0; uint32_t rgb = 0; float power = 0; bool operator==(const Aura& o) const { return x == o.x && y == o.y && rgb == o.rgb && power == o.power; } } aura[2]; int auras = 0; const Trail* trails = nullptr; };   // trails : TRAILS rubans, ou rien   // game : 224x288, noir = transparent, octet haut = transparence ; strip : texte de 8 points de haut
 
 struct View {
   HWND h = 0; float s = 1, day = 0, veil = .5f, blur = .5f; volatile float behind = 0, busy_ = 0; int w = 0, ht = 0; bool solid = false, live = true, shy = true, still = false, full = false, check = false; int checked = 0, wrong = 0; // solid : mode performance, un fond opaque, sans photo du bureau, sans flou ni ombre ; live : le verre suit ce qui bouge derriere ; shy : absent des captures ; still : pas d'animation de fenetre
   Interface ui;
-  int bar() const { return px(60); } int pad() const { return px(18); } int px(float v) const { return (int)std::lround(v * s); }
+  int bar() const { return px(60); } int pad() const { return px(18); } int foot() const { return px(30); } /* sous le jeu, avec la place de la jauge */ int px(float v) const { return (int)std::lround(v * s); }
   bool ready() const { return h && main.c.p; } bool busy() const { return anim != STILL; } float corner() const { return full ? 0 : 22 * s; }
-  void area(int W, int H, int& k, int& x, int& y) const { k = std::max(1, std::min((W - 2 * pad()) / 224, (H - bar() - pad()) / 288)); x = (W - 224 * k) / 2; y = bar() + std::max(0, (H - bar() - pad() - 288 * k) / 2); }
+  void area(int W, int H, int& k, int& x, int& y) const { k = std::max(1, std::min((W - 2 * pad()) / 224, (H - bar() - foot()) / 288)); x = (W - 224 * k) / 2; y = bar() + std::max(0, (H - bar() - foot() - 288 * k) / 2); }
   void area(int& k, int& x, int& y) const { area(w, ht, k, x, y); }
-  int wide(int k) const { return 224 * k + 2 * pad(); } int tall(int k) const { return 288 * k + bar() + pad(); }
+  int wide(int k) const { return 224 * k + 2 * pad(); } int tall(int k) const { return 288 * k + bar() + foot(); }
 
   static HWND make(HINSTANCE i, const wchar_t* cls, const wchar_t* title, DWORD ex, DWORD style, RECT r) {
     HWND h = CreateWindowExW(ex, cls, title, style, r.left, r.top, r.right - r.left, r.bottom - r.top, 0, 0, i, 0);
@@ -94,7 +94,7 @@ struct View {
   bool grab(int x, int y) { pull = pulled(x, y); if (pull) SetCapture(h); return pull != 0; }
   void drop() { if (pull) { pull = 0; if (GetCapture() == h) ReleaseCapture(); } }
   bool drag() {
-    if (!pull) return false; if (busy()) return true; POINT p; GetCursorPos(&p); RECT r; GetWindowRect(h, &r); bool l = pull & 1, t = pull < 3; int a = std::max<int>((l ? r.right - p.x : p.x - r.left) - 2 * pad() + 112, 0) / 224, b = std::max<int>((t ? r.bottom - p.y : p.y - r.top) - bar() - pad() + 144, 0) / 288;
+    if (!pull) return false; if (busy()) return true; POINT p; GetCursorPos(&p); RECT r; GetWindowRect(h, &r); bool l = pull & 1, t = pull < 3; int a = std::max<int>((l ? r.right - p.x : p.x - r.left) - 2 * pad() + 112, 0) / 224, b = std::max<int>((t ? r.bottom - p.y : p.y - r.top) - bar() - foot() + 144, 0) / 288;
     int k = std::min(best(monitor(true)), std::max(least(), std::max(a, b))), c, i, j; area(c, i, j); if (k != c) { int W = wide(k), H = tall(k); RECT q{l ? r.right - W : r.left, t ? r.bottom - H : r.top, 0, 0}; q.right = q.left + W; q.bottom = q.top + H; if (still) jump(q, false); else stretch(q, false, .22f); }
     return true;
   }
@@ -152,16 +152,15 @@ private:
   void patch(const Picture& p, const RECT& r, int k, int x, int y) {
     Canvas& c = main.c; for (int j = r.top; j < r.bottom; j++) memcpy(c.p + (size_t)j * w + r.left, &base[(size_t)j * w + r.left], (size_t)(r.right - r.left) * 4); aura(c, p, k, x, y, r); shadow(c, p.game, x, y, k, &r); board(c, p.game, x, y, k, r); gauge(c, p.gauge, k, x, y, r);
   }
-  // La jauge : une fine capsule dans la marge, sous le jeu, qui se vide vers la gauche.
-  Gauge gauged;
-  RECT tube(int k, int x, int y) const { const int W = 150 * k, H = px(8), top = y + 288 * k + (pad() - H) / 2; return {x + 112 * k - W / 2, top, x + 112 * k + W / 2, top + H}; }
+  // La jauge : une barre blanche sur fond gris, dans la marge sous le jeu, faite des memes gros points que la borne. Elle se vide vers la gauche point par point : le bord s'effrite sur quelques colonnes.
+  Gauge gauged; static constexpr int SPAN = 150, CRUMBLE = 6;    // en points du jeu
+  int rows(int k) const { return std::max(2, std::min((int)std::lround(16 * s / k), (foot() - px(4)) / k - 2)); } // sans le bord gris
+  RECT tube(int k, int x, int y) const { const int W = SPAN * k, H = (rows(k) + 2) * k, top = y + 288 * k + (foot() - H) / 2; return {x + 112 * k - W / 2, top, x + 112 * k + W / 2, top + H}; }
   void gauge(Canvas& c, const Gauge& g, int k, int x, int y, const RECT& r) const {
-    if (g.show <= 0) return; const RECT q = tube(k, x, y); RECT z; if (!IntersectRect(&z, &q, &r)) return; const float R = (q.bottom - q.top) / 2.f, W = (float)(q.right - q.left), full_ = 2 * R + (W - 2 * R) * g.part, on = std::min(1.f, g.part * 40);
-    // Part couverte d'un point par une capsule de longueur len, posee a gauche.
-    auto in = [&](float u, float v, float len) { const float a = std::max(0.f, std::max(R - u, u - (len - R))), d = std::sqrt(a * a + (v - R) * (v - R)); return std::min(1.f, std::max(0.f, R - d + .5f)); };
+    if (!g.show) return; const RECT q = tube(k, x, y); RECT z; if (!IntersectRect(&z, &q, &r)) return; const int n = rows(k) + 2; const float edge = g.part * (SPAN - 2 + CRUMBLE); // un bord gris d'un point tout autour
     for (int Y = z.top; Y < z.bottom; Y++) for (int X = z.left; X < z.right; X++) {
-      const float u = X - q.left + .5f, v = Y - q.top + .5f; uint32_t& o = c.p[(size_t)Y * c.w + X]; if (float a = in(u, v, W); a > 0) o = Canvas::over(o, day > .5f ? 0x1A1838 : 0xFFFFFF, a * .16f * g.show);
-      if (float a = in(u, v, full_) * on; a > 0) o = Canvas::over(o, g.flash ? (day > .5f ? 0x34343F : 0xFFFFFF) : g.rgb, a * g.show);
+      const int i = (X - q.left) / k, j = (Y - q.top) / k; if ((!i || i == SPAN - 1) && (!j || j == n - 1)) continue; // coins coupes d'un point
+      const uint32_t mix = (uint32_t)(i * 73 + j * 151 + 17) * 2654435761u; c.p[(size_t)Y * c.w + X] = i + (mix >> 24) / 256.f * CRUMBLE < edge + 1 && i && j && i < SPAN - 1 && j < n - 1 ? 0xFFFFFFFF : day > .5f ? 0xFF8A8A96 : 0xFF50505A;
     }
   }
   // L'image du jeu, agrandie d'un nombre entier : chaque point allume devient un carre.

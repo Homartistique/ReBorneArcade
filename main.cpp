@@ -183,13 +183,13 @@ static void sceneDraw(){bool on=G.scene()&&!measuring;
 #endif
   if(!on)return;auto say=[](const std::wstring&s,int y,uint32_t c){N.overlay(img,M,s,y,V.day>.5f?dayText(c):c);};const bool line=L.state==Online::PLAY;const int pass=line?G.duo.s.pass:0,own=1<<L.me;
   if(pass&own){say(tr(L"EN ATTENTE DE TON AMI"),248,Menu::CYAN);return;}if(pass)say(tr(L"TON AMI VEUT PASSER!"),232,Menu::CYAN);if(!line||clock_>=shownAt+6)say(tr(L"CLIC OU ENTRÉE: PASSER"),248,Menu::GREY);}
-// Duree restante de la super-pastille : la borne la compte en 4DCB, a partir de la duree du niveau (4DBD). Elle clignote en meme temps que les fantomes.
-static Gauge fuel(){static Gauge g;static int most=1;const bool game=!inMenu&&G.ram(0x4E00)==3;const int left=game&&G.ram(0x4E04)==3&&!G.ram(0x4DA5)&&G.ram(0x4DA6)?G.ram(0x4DCB)|G.ram(0x4DCC)<<8:0;
-  if(left){if(!g.part||left>most)most=max(1,G.ram(0x4DBD)|G.ram(0x4DBE)<<8);most=max(most,left);const int who=G.duo.s.match.power;g.part=(float)left/most;g.rgb=who?tintOf(who-1):FX.accent;g.flash=left<0x100&&left&0x20;}else g.part=0,g.flash=false;
+// Duree restante de la super-pastille : la borne la compte en 4DCB, a partir de la duree du niveau (4DBD).
+static Gauge fuel(){static int most=1;Gauge g;const bool game=!inMenu&&G.ram(0x4E00)==3;const int left=game&&G.ram(0x4E04)==3&&!G.ram(0x4DA5)&&G.ram(0x4DA6)?G.ram(0x4DCB)|G.ram(0x4DCC)<<8:0;
+  static int was=0;if(left){if(!was||left>most)most=max(1,G.ram(0x4DBD)|G.ram(0x4DBE)<<8);most=max(most,left);g.part=(float)left/most;g.show=true;}was=left;
 #ifdef TEST
-  if(const char*e=getenv("JAUGE")){g.part=V.check?(float)(1-std::fmod(clock_*.2,1)):(float)atof(e);g.rgb=FX.accent;g.show=1;if(!inMenu)return g;}
+  if(const char*e=getenv("JAUGE"))if(!inMenu){g.part=V.check?(float)(1-std::fmod(clock_*.2,1)):(float)atof(e);g.show=true;}
 #endif
-  if(!game)g.show=0;else{const float to=left?1.f:0.f,d=(float)frame_*6;g.show=to>g.show?min(to,g.show+d):max(to,g.show-d);}return g;}
+  return g;}
 static void draw(){
   // l'ecran de la borne est tourne de 90 degres
   if(inMenu)N.draw(img,M,L);else for(int py=0;py<288;py++)for(int px=0;px<224;px++){uint8_t f=M->fb[(223-px)*NAMCO_FRAMEBUFFER_WIDTH+py];uint32_t c=M->hw_colors[f&31];if((f&(Duo::GREEN|Duo::FIRST))&&(c&0xff)>0xC0&&(c>>16&0xff)<0x80&&((c>>8&0xff)>0xC0||(f&Duo::GREEN&&G.duo.pord()))){const int e=(f&Duo::GREEN)!=0;uint32_t v=tintOf(e);if(G.duo.s.match.duel()&&G.duo.weak(e))v=paleOf(e,223-px,py,v);c=(v&0xff)<<16|(v&0xff00)|(v>>16&0xff);}img[py*224+px]=(c&0xff)<<16|(c&0xff00)|(c>>16&0xff);}
