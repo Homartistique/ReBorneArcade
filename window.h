@@ -123,7 +123,7 @@ private:
     for (auto& o : open) dirty.push_back(o); for (auto& o : dirty) o = {std::max<LONG>(0, o.left - m), std::max<LONG>(std::min<LONG>(o.top, px(54)), o.top - m), std::min<LONG>(w, o.right + m), std::min<LONG>(ht, o.bottom + m)}; return n;
   }
   // Lueur des joueurs : un disque doux de RAY points de rayon, pose sur le verre juste avant le plateau. Seule sa place est redessinee quand il avance.
-  static constexpr int RAY = 15, TRAILS = 6; Trail left[TRAILS]; std::vector<uint8_t> ribbon; Picture::Aura lit_[2] = {}; int lits = 0;
+  static constexpr int RAY = 12, TRAILS = 6; Trail left[TRAILS]; std::vector<uint8_t> ribbon; Picture::Aura lit_[2] = {}; int lits = 0;
   RECT ring(const Picture::Aura& a, int k, int x, int y) const { int X = x + (int)std::lround(a.x * k), Y = y + (int)std::lround(a.y * k), R = RAY * k; return {std::max(0, X - R), std::max(0, Y - R), std::min(w, X + R), std::min(ht, Y + R)}; }
   int moved(const Picture& p, int k, int x, int y) {
     int n = 0; for (int i = 0; i < TRAILS; i++) { const Trail none, &t = p.trails ? p.trails[i] : none; if (t == left[i]) continue; RECT a = path(t, k, x, y), b = path(left[i], k, x, y), u; if (UnionRect(&u, &a, &b)) { dirty.push_back(u); n = 1; } }

@@ -130,7 +130,7 @@ static __attribute__((noinline)) void auras(Picture&p){
 #ifdef TEST
     if(V.check){x=(float)(30+std::fmod(clock_*70,160));y=(float)(60+std::fmod(clock_*45,190));n=99;} // la lueur se promene pendant la verification
 #endif
-    if(n<8)continue;Picture::Aura&a=p.aura[p.auras++];a.x=x;a.y=y;a.rgb=c;a.power=(FX.power==1?.50f:.78f)*(1-FX.dark);
+    if(n<8)continue;Picture::Aura&a=p.aura[p.auras++];a.x=x;a.y=y;a.rgb=c;a.power=(FX.power==1?.32f:.52f)*(1-FX.dark);
   }}
 // Trainees : les quatre fantomes dehors et vivants (bleus quand ils fuient), puis les joueurs, la ou auras() vient de les trouver.
 static Trail trails[6];
