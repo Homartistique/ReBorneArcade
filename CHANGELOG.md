@@ -8,7 +8,8 @@ New Solo, Multi, Online menu, and three two-player modes with their own settings
 - Multi, sur le même PC : les mêmes modes et réglages qu'en ligne, et le tour à tour comme sur la borne.
 - Les intermèdes se passent d'un clic ou avec Entrée. En ligne, il faut que les deux joueurs le demandent.
 - En ligne, la difficulté et la vitesse sont retenues d'une partie à l'autre.
-- Une barre en gros pixels, sous le labyrinthe, montre le temps restant de la super-pastille.
+- Une barre, entre le score et le labyrinthe, montre le temps restant de la super-pastille.
+- Nouvelle icône. Une deuxième est au choix dans « Changer d'icône », sur un raccourci.
 - Mode performance : fond opaque, sans flou, transparence ni ombre. Opacité, flou et captures d'écran sont grisés.
 - Fantômes mangés en série : le bruit est de plus en plus aigu, jusqu'au sixième. Une nouvelle super-pastille prise à temps prolonge la série. En Son 3D, il est plus fort, avec de l'écho.
 - Les boutons en haut à droite sont dessinés en gros pixels.

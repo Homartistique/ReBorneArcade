@@ -185,9 +185,9 @@ static void sceneDraw(){bool on=G.scene()&&!measuring;
   if(pass&own){say(tr(L"EN ATTENTE DE TON AMI"),248,Menu::CYAN);return;}if(pass)say(tr(L"TON AMI VEUT PASSER!"),232,Menu::CYAN);if(!line||clock_>=shownAt+6)say(tr(L"CLIC OU ENTRÉE: PASSER"),248,Menu::GREY);}
 // Duree restante de la super-pastille : la borne la compte en 4DCB, a partir de la duree du niveau (4DBD).
 static Gauge fuel(){static int most=1;Gauge g;const bool game=!inMenu&&G.ram(0x4E00)==3;const int left=game&&G.ram(0x4E04)==3&&!G.ram(0x4DA5)&&G.ram(0x4DA6)?G.ram(0x4DCB)|G.ram(0x4DCC)<<8:0;
-  static int was=0;if(left){if(!was||left>most)most=max(1,G.ram(0x4DBD)|G.ram(0x4DBE)<<8);most=max(most,left);g.part=(float)left/most;g.show=true;}was=left;
+  static int was=0;if(left){if(!was||left>most)most=max(1,G.ram(0x4DBD)|G.ram(0x4DBE)<<8);most=max(most,left);g.left=(left*Gauge::WIDE+most-1)/most;g.show=true;}was=left;
 #ifdef TEST
-  if(const char*e=getenv("JAUGE"))if(!inMenu){g.part=V.check?(float)(1-std::fmod(clock_*.2,1)):(float)atof(e);g.show=true;}
+  if(const char*e=getenv("JAUGE"))if(!inMenu){g.left=(int)(Gauge::WIDE*(V.check?1-std::fmod(clock_*.2,1):atof(e)));g.show=true;}
 #endif
   return g;}
 static void draw(){
@@ -420,7 +420,7 @@ int WINAPI wWinMain(HINSTANCE hi,HINSTANCE,PWSTR args,int){
 #else
   if(!measuring)U.check();
 #endif
-  SetProcessDPIAware();WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.style=CS_DBLCLKS;wc.hInstance=hi;wc.lpszClassName=L"PacManBorne";wc.hCursor=LoadCursor(0,IDC_ARROW);wc.hIcon=LoadIconW(hi,MAKEINTRESOURCEW(1));RegisterClassW(&wc);
+  SetProcessDPIAware();WNDCLASSEXW wc{};wc.cbSize=sizeof wc;wc.lpfnWndProc=proc;wc.style=CS_DBLCLKS;wc.hInstance=hi;wc.lpszClassName=L"PacManBorne";wc.hCursor=LoadCursor(0,IDC_ARROW);wc.hIcon=LoadIconW(hi,MAKEINTRESOURCEW(1));wc.hIconSm=(HICON)LoadImageW(hi,MAKEINTRESOURCEW(1),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),0);RegisterClassExW(&wc);
   W=V.create(hi,L"PacManBorne",L"ReBorneArcade");screenRate();
   audioInit();S.make(r[8].data());Bruits(G).fill(S,r[8].data());for(int i=0;i<Sounds::COUNT;i++){Bytes b;std::vector<int16_t>v;if(readFile(dir+L"sons\\"+Sounds::file(i)+L".wav",b)&&Sounds::wav(b,v)){S.pcm[i]=v;if(i==Sounds::MOVE)S.other.clear();}}
   {WAVEFORMATEX f{WAVE_FORMAT_PCM,2,44100,176400,4,16,0};if(waveOutOpen(&so,WAVE_MAPPER,&f,0,0,0))so=0;}draw();ShowWindow(W,SW_SHOW);V.lost(); /* ce qui est dessine avant que la fenetre soit visible est perdu */

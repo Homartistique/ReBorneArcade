@@ -61,6 +61,8 @@ Place à l'écran : `x = 240 - x mémoire`, `y = y mémoire + 16`. À deux : `G.
 | Menu : `main` (Solo, Multi, En ligne), `alone`, `modes` (en ligne et sur le même PC) | `menu.h` ; touches dans `menuKey`, `setRule` de `main.cpp` |
 | À deux sur ce PC : réglages `N.duo` ; borne neuve avant et après la partie ; test `test/local.cpp` | `play`, `toMenu` dans `main.cpp` |
 | Barre de la super-pastille | `fuel` dans `main.cpp`, `gauge` dans `window.h` ; variable JAUGE en version TEST |
+| Vérifier la barre sans ouvrir d'image | `test/barre.py capture.png,part,gris` : place, taille et couleurs mesurées par script |
+| Icônes | `app.rc` : 1 = `icon.ico`, affichée partout ; 2 = `icon2.ico`, l'ancienne, au choix dans « Changer d'icône » |
 | Mode performance : fond opaque | `View::solid` dans `window.h` |
 | Bug du fond manquant au lancement : tout dessin fait avant que la fenêtre soit visible est perdu | `View::lost` redemande une image entière (après `ShowWindow` et dans `WM_PAINT`) |
 | Photo du bureau sans le jeu dedans | verrou `shot` dans `window.h` ; variable PHOTO en version TEST : compte dans `photo.txt` |

@@ -1,5 +1,6 @@
 #include "version.h"
 1 ICON "icon.ico"
+2 ICON "icon2.ico"
 1 24 "app.manifest"
 1 VERSIONINFO
 FILEVERSION VERSION_NUMBERS
