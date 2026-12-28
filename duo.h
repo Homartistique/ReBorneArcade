@@ -15,6 +15,7 @@ struct DuoState {
   bool on = false, swapped = false, fresh = false;
   uint8_t beat = 0;                  // sons : quarts de pas restants, voir Duo::den
   struct Pop { uint8_t y, x, shape, color, left; } pop = {}; // points d'un fantome mange, affiches sans arreter le jeu
+  uint8_t pass = 0;                  // intermede : joueurs qui veulent le passer, un bit chacun
   Pord pord;                         // niveau cache
   Match match;                       // versus et Pastille Royale
   struct Shown { uint8_t y, x, shape; bool on; } shown[2] = {}; // sprites a afficher, avec le meme retard d'une image que la borne

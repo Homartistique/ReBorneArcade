@@ -66,6 +66,7 @@ Place à l'écran : `x = 240 - x mémoire`, `y = y mémoire + 16`. À deux : `G.
 ## Étapes entre deux niveaux (4E04)
 0C fini, 0E à 1C clignotement, 1E effacement, 20 intermède, 22 passage au niveau suivant (4E13 + 1), 23 READY, 25 retour à 3. Après une mort : 4.
 Manche suivante sans intermède : 4E13 = 0, puis 4E04 = 1E ; à l'étape 23, écrire le niveau voulu (4E13) et sa difficulté (4E0A).
+Intermède : étape 20, avancement en 4E06, 4E07 ou 4E08, minuteries en 4C90 à 4CBF. Le passer : tout cela à zéro, puis 4E04 = 22 (`endScene` dans `game.h`, `passScene` dans `main.cpp`, test `test/intermede.cpp`). En ligne : bit 20 des directions, protocole 8.
 Places des super-pastilles dans `video_ram` : 64, 78, 384, 398 (case 14 ; pastille 10, vide 40).
 
 ## Versions

@@ -63,12 +63,20 @@ struct Game {
   void skip(uint8_t a) { auto keep = m->sound; bool was = silent, video = m->no_video; silent = m->no_video = duo.hush = true; frame(a); silent = was; m->no_video = video; duo.hush = false; m->sound = keep; }
   void duoFrame(uint8_t a, uint8_t b) {
     duo.s.in[0] = a; duo.s.in[1] = b; apply(); if (duo.s.pop.left) duo.s.pop.left--;
+    if (!scene()) duo.s.pass = 0; else { duo.s.pass |= (a & SKIP ? 1 : 0) | (b & SKIP ? 2 : 0); if (duo.s.pass == 3) endScene(); }
     if (pordFrame(a) || matchFrame()) return;
     int n = duo.hurry(); while (--n > 0 && duo.hurry() > 1) skip(a);
     frame(a);
     if (duo.eating()) { int k = 0; do { duo.capture(); last = duo.special(); skip(a); } while (last && ++k < 150); if (!m->no_video) redraw(); }
   }
   bool last = false;
+  // Intermedes. SKIP : bit envoye avec les directions, pour que les deux PC le passent a la meme image.
+  static constexpr uint8_t SKIP = 0x20;
+  bool scene() { return ram(0x4E00) == PLAY && ram(0x4E04) == 0x20; }
+  // Va directement a la fin : etapes de l'intermede a zero, minuteries en attente (16 de 3 octets) effacees. L'etape 22 coupe la musique.
+  void endScene() { ram(0x4E06) = ram(0x4E07) = ram(0x4E08) = 0; for (int a = 0x4C90; a < 0x4CC0; a++) ram(a) = 0; ram(0x4E04) = 0x22; }
+  // Seul, le jeu avance sans suivre les images : on attend la fin du travail de l'interruption video avant de toucher a la memoire.
+  void skipScene() { for (int i = 0; i < 80 && m->vsync_count > 1600; i++) namco_exec(m, 500); if (scene()) endScene(); }
   int first = 0;                                // niveau de depart, compte a partir de 0
   // F10 en ligne. Vrai si la borne est figee pendant cette image.
   Save* before = nullptr;

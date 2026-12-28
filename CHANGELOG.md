@@ -6,6 +6,8 @@ New Solo, Multi, Online menu, and three two-player modes with their own settings
 
 - Menu : Solo, Multi ou En ligne, puis les réglages de chaque choix.
 - Multi, sur le même PC : les mêmes modes et réglages qu'en ligne, et le tour à tour comme sur la borne.
+- Les intermèdes se passent d'un clic ou avec Entrée. En ligne, il faut que les deux joueurs le demandent.
+- En ligne, la difficulté et la vitesse sont retenues d'une partie à l'autre.
 - Une barre sous le labyrinthe montre le temps restant de la super-pastille.
 - Mode performance : fond opaque, sans flou, transparence ni ombre. Opacité, flou et captures d'écran sont grisés.
 
