@@ -94,6 +94,17 @@ struct Canvas {
 // Icones fines, dans l'esprit de celles du Mac. s : taille d'un pixel logique.
 namespace Icon {
   enum Id { GEAR, EXPAND, SHRINK, MINUS, CROSS, SUN, MOON, AUTO, NOTE, SPEAKER, SPACE, ECHO, SWAP, PREV, NEXT, DROP, WAND };
+  // Les boutons du haut, en gros points comme les dessins de la borne. Chaque point tombe juste sur l'ecran, pour rester net.
+  inline void pixels(Canvas& c, Id id, float x, float y, float s, uint32_t rgb, float a) {
+    static const char *const gear[] = {"...###...", ".#.###.#.", ".#######.", "###...###", "###...###", "###...###", ".#######.", ".#.###.#.", "...###..."},
+      *const expand[] = {".....####", "......###", ".....####", "....##..#", "........." , "#..##....", "####.....", "###......", "####....."},
+      *const shrink[] = {".....#..#", ".....#.##", ".....###.", ".....####", ".........", "####.....", ".###.....", "##.#.....", "#..#....."},
+      *const minus[] = {"########", "########"}, *const cross[] = {"##....##", "###..###", ".######.", "..####..", "..####..", ".######.", "###..###", "##....##"};
+    const char* const* rows; int n; auto take = [&](auto& r) { rows = r; n = (int)std::size(r); };
+    switch (id) { case GEAR: take(gear); break; case EXPAND: take(expand); break; case SHRINK: take(shrink); break; case MINUS: take(minus); break; case CROSS: take(cross); break; default: return; }
+    const int d = std::max(1, (int)std::lround(2 * s)), wide = (int)strlen(rows[0]), x0 = (int)std::lround(x - wide * d / 2.f), y0 = (int)std::lround(y - n * d / 2.f);
+    for (int j = 0; j < n * d; j++) for (int i = 0; i < wide * d; i++) { const int X = x0 + i, Y = y0 + j; if (rows[j / d][i / d] != '#' || X < 0 || Y < 0 || X >= c.w || Y >= c.h) continue; uint32_t& o = c.p[(size_t)Y * c.w + X]; o = Canvas::over(o, rgb, a); }
+  }
   inline void draw(Canvas& c, Id id, float x, float y, float s, uint32_t rgb, float a) {
     const float t = 1.55f * s; auto L = [&](float ax, float ay, float bx, float by, float k = 1) { c.line(x + ax * s, y + ay * s, x + bx * s, y + by * s, t, rgb, a * k); };
     auto ring = [&](float ox, float oy, float r, float from = -4, float to = 4, float k = 1) { c.shape(x + ox * s, y + oy * s, (r + 2) * s, rgb, a * k, [&](float u, float v) { float d = std::fabs(std::sqrt(u * u + v * v) - r * s) - t / 2; if (from > -4) { float g = std::atan2(v, u); if (g < from || g > to) { float e = g < from ? from : to; d = std::hypot(u - r * s * std::cos(e), v - r * s * std::sin(e)) - t / 2; float e2 = g < from ? to : from; d = std::min(d, (float)std::hypot(u - r * s * std::cos(e2), v - r * s * std::sin(e2)) - t / 2); } } return d; }); };

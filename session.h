@@ -17,7 +17,7 @@ struct Session {
   int hashFrame = -1, theirHashFrame = -1; uint32_t hashes[8] = {}, theirHash = 0; int hashAt[8];
   int remoteFrame = 0, overSince = -1, finalScore[2] = {}; double lead = 0, theirLead = 0; long rollbacks = 0;
 
-  int calls = 0; void pord() { if (!me) calls = 6; }
+  int calls = 0, skips = 0; void pord() { if (!me) calls = 6; } void pass() { skips = 6; } // pass : demande a passer l'intermede
   Session(Game* game, int player) : g(game), me(player), saves(AHEAD + 4) { redo = 1 << 30; for (int& h : hashAt) h = -1; }
 
   static uint32_t digest(const Game::Save& s) { uint32_t h = 2166136261u; const uint8_t* p = s.m + offsetof(namco_t, main_ram); for (int i = 0; i < 0x400; i++) h = (h ^ p[i]) * 16777619u; p = s.m + offsetof(namco_t, video_ram); for (int i = 0; i < 0x400; i++) h = (h ^ p[i]) * 16777619u; return h; }
@@ -27,8 +27,8 @@ struct Session {
   bool step(uint8_t mine) {
     replay();
     if (frame - theirs > AHEAD) return false;
-    while (last < frame + delay) in[me][++last % RING] = mine | (calls ? Pord::KEY : 0);
-    if (calls) calls--;
+    while (last < frame + delay) in[me][++last % RING] = mine | (calls ? Pord::KEY : 0) | (skips ? Game::SKIP : 0);
+    if (calls) calls--; if (skips) skips--;
     simulate(); errY *= .82; errX *= .82; return true;
   }
   void simulate() {
@@ -37,7 +37,7 @@ struct Session {
     // image confirmee : on garde une empreinte par seconde pour verifier que les deux PC sont d'accord
     uint8_t a = me ? guess : in[0][frame % RING], b = me ? in[1][frame % RING] : guess;
     g->duoFrame(a, b); frame++;
-    if (g->over()) { if (overSince < 0) { overSince = frame; finalScore[0] = g->score(0); finalScore[1] = g->score(1); } } else overSince = -1;
+    if (g->over()) { if (overSince < 0) { overSince = frame; finalScore[0] = g->result(0); finalScore[1] = g->result(1); } } else overSince = -1;
   }
   void replay() {
     if (redo < frame) {
@@ -77,7 +77,7 @@ struct Session {
     if (hf > theirHashFrame && hf % 60 == 0) { theirHashFrame = hf; theirHash = r32(p + 17); }
     for (int i = 0; i < n; i++) {
       int f = first + i; if (f != theirs + 1) continue; if (f > frame + 60) break;
-      uint8_t v = p[23 + i] & (me ? 15 | Pord::KEY : 15); in[!me][f % RING] = v; theirs = f; if (f < frame && used[f % RING] != v && f < redo) redo = f;
+      uint8_t v = p[23 + i] & (15 | Game::SKIP | (me ? Pord::KEY : 0)); in[!me][f % RING] = v; theirs = f; if (f < frame && used[f % RING] != v && f < redo) redo = f;
     }
     return true;
   }

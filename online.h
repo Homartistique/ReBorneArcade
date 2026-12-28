@@ -28,7 +28,7 @@ inline int closesocket(int k) { return ::close(k); }
 
 struct Addr { uint32_t ip = 0; uint16_t port = 0; bool ok() const { return ip && port; } bool operator==(const Addr& o) const { return ip == o.ip && port == o.port; } };
 
-// Code : PAC6 + 31 caracteres (sans I, L, O, U, faciles a confondre). 17 octets utiles et 2 de controle.
+// Code : PAC9 + 31 caracteres (sans I, L, O, U, faciles a confondre). 17 octets utiles et 2 de controle.
 struct Code {
   int kind = 0; uint32_t secret = 0; Addr pub, lan;           // kind : 0 invitation, 1 reponse
   static const char* alphabet() { return "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; }
@@ -36,12 +36,12 @@ struct Code {
   std::string text() const {
     uint8_t b[20] = {}; b[0] = (uint8_t)(0x10 | kind); auto w = [&](int at, uint32_t v, int n) { for (int i = 0; i < n; i++) b[at + i] = (uint8_t)(v >> 8 * i); };
     w(1, secret, 4); w(5, pub.ip, 4); w(9, pub.port, 2); w(11, lan.ip, 4); w(15, lan.port, 2); w(17, crc(b, 17), 2);
-    std::string s = "PAC6"; for (int i = 0; i < 31; i++) { if (i % 8 == 0) s += '-'; int bit = i * 5, v = (b[bit >> 3] << 8 | b[(bit >> 3) + 1]) >> (11 - (bit & 7)) & 31; s += alphabet()[v]; } return s;
+    std::string s = "PAC9"; for (int i = 0; i < 31; i++) { if (i % 8 == 0) s += '-'; int bit = i * 5, v = (b[bit >> 3] << 8 | b[(bit >> 3) + 1]) >> (11 - (bit & 7)) & 31; s += alphabet()[v]; } return s;
   }
   // Retrouve un code dans un texte colle, meme entoure d'autres mots.
   static bool parse(const std::string& in, Code& c) {
     std::string t; for (char ch : in) { if (ch >= 'a' && ch <= 'z') ch -= 32; if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) t += ch; if (t.size() > 20000) break; }
-    for (size_t at = t.find("PAC6"); at != std::string::npos; at = t.find("PAC6", at + 1)) {
+    for (size_t at = t.find("PAC9"); at != std::string::npos; at = t.find("PAC9", at + 1)) {
       if (at + 35 > t.size()) return false;
       uint8_t b[20] = {}; bool ok = true;
       for (int i = 0; i < 31 && ok; i++) { char ch = t[at + 4 + i]; if (ch == 'O') ch = '0'; if (ch == 'I' || ch == 'L') ch = '1'; const char* p = strchr(alphabet(), ch); if (!p) { ok = false; break; } int v = (int)(p - alphabet()), bit = i * 5; v <<= 11 - (bit & 7); b[bit >> 3] |= (uint8_t)(v >> 8); b[(bit >> 3) + 1] |= (uint8_t)v; }
@@ -54,13 +54,13 @@ struct Code {
 };
 
 struct Online {
-  enum State { OFF, OPENING, WAIT_CODE, LINKING, PICK, PLAY, DONE, LOST };
+  enum State { OFF, OPENING, WAIT_CODE, LINKING, PICK, MODE, PLAY, DONE, LOST };
   enum Type : uint8_t { HELLO = 1, INPUT = 2, READY = 3, BYE = 4, NAME = 5, KNOCK = 6, QUERY = 16, ANNOUNCE = 17 };
   struct Found { uint32_t id; Addr at; std::string user, machine; bool easy; int speed; double seen; };
   std::vector<Found> found;                                           // parties ouvertes sur le reseau local
   std::string user = "JOUEUR", machine = "PC", friendUser, friendMachine; bool local = false; // annonces seulement sur le reseau local
   static constexpr int LAN_PORT = 51980, LAN_PORTS = 4;               // plusieurs ports : deux jeux peuvent tourner sur le meme PC
-  Game* g; State state = OFF; int me = 0; bool easy = false; int speed = 1; int col[2] = {6, 0}; // reglages de l'hote, couleur de chaque joueur
+  Game* g; State state = OFF; int me = 0; bool easy = false; int speed = 1; int col[2] = {6, 0}; Rules rules; bool go = false; // reglages de l'hote, couleur de chaque joueur
   std::string code, note, lost; std::unique_ptr<Session> s; int round = 0; bool ready = false, friendReady = false, strictNat = false;
   double now = 0, playSince = 0, stallSince = -1;
   const char* stunHost[2] = {"stun.l.google.com", "stun.cloudflare.com"}; const char* stunPort[2] = {"19302", "3478"};
@@ -69,7 +69,7 @@ struct Online {
   ~Online() { close(); }
 
   bool open(bool host) {
-    close(); me = host ? 0 : 1; note.clear(); lost.clear(); code.clear(); strictNat = false; mine = Code{}; mine.kind = me; peer[0] = peer[1] = Addr{}; got = Addr{}; heard = false; seen = false; round = 0; pinged = false; echo = 0; loss = 0; jitter = .005; ready = friendReady = false; found.clear(); friendUser.clear(); friendMachine.clear(); local = false; target = 0; nextLan = 0;
+    close(); me = host ? 0 : 1; note.clear(); lost.clear(); code.clear(); strictNat = false; mine = Code{}; mine.kind = me; peer[0] = peer[1] = Addr{}; got = Addr{}; heard = false; seen = false; round = 0; pinged = false; echo = 0; loss = 0; jitter = .005; ready = friendReady = go = false; found.clear(); friendUser.clear(); friendMachine.clear(); local = false; target = 0; nextLan = 0;
     sock = socket(AF_INET, SOCK_DGRAM, 0); if (sock == INVALID_SOCKET) return false;
     sockaddr_in a{}; a.sin_family = AF_INET; if (bind(sock, (sockaddr*)&a, sizeof a)) { close(); return false; }
     setup(sock); openLan();
@@ -83,7 +83,7 @@ struct Online {
   // Code colle par le joueur. Renvoie faux avec une explication dans note.
   bool paste(const std::string& t) {
     Code c; if (state == OPENING) { note = "ATTENDS UN INSTANT"; return false; } if (state != WAIT_CODE && state != LINKING) return false;
-    if (!Code::parse(t, c)) { note = t.find("PAC1-") != std::string::npos || t.find("PAC2-") != std::string::npos || t.find("PAC3-") != std::string::npos || t.find("PAC4-") != std::string::npos || t.find("PAC5-") != std::string::npos ? "CODE D'ANCIENNE VERSION" : "CE N'EST PAS UN CODE"; return false; }
+    if (!Code::parse(t, c)) { note = t.find("PAC1-") != std::string::npos || t.find("PAC2-") != std::string::npos || t.find("PAC3-") != std::string::npos || t.find("PAC4-") != std::string::npos || t.find("PAC5-") != std::string::npos || t.find("PAC6-") != std::string::npos || t.find("PAC7-") != std::string::npos || t.find("PAC8-") != std::string::npos ? "CODE D'ANCIENNE VERSION" : "CE N'EST PAS UN CODE"; return false; }
     if (c.kind == me) { note = me ? "CE CODE EST UNE RÉPONSE" : c.secret == mine.secret ? "C'EST TON PROPRE CODE" : "C'EST UNE INVITATION"; return false; }
     if (!me && c.secret != mine.secret) { note = "RÉPONSE D'UNE AUTRE PARTIE"; return false; }
     if (me) { mine.secret = c.secret; code = mine.text(); }
@@ -114,6 +114,10 @@ struct Online {
   void setColor(int c) { if ((state == PICK || state == DONE) && !ready && free(c)) { col[me] = c; nextSend = 0; } }
   void again() { if ((state == DONE || state == PICK) && free(col[me])) { ready = true; nextSend = 0; } }
 
+  // L'hote choisit le mode et ses reglages, puis lance la partie ; l'invite les voit changer.
+  void setRules(Rules r, bool easier, int pace) { if (me || state != MODE || go) return; r.tidy(); rules = r; easy = easier; speed = pace; nextSend = 0; }
+  void launch() { if (!me && state == MODE) { go = true; nextSend = 0; } }
+
   // A appeler souvent ; stick : directions du joueur. dt en secondes. Vrai si une image au moins a ete jouee.
   bool tick(double dt, uint8_t stick, double factor) {
     now += dt; bool stepped = false; if (sock == INVALID_SOCKET) return false;
@@ -131,7 +135,9 @@ struct Online {
       else if (heard && seen) { state = PICK; ready = friendReady = false; lastHeard = now; nextSend = 0; closeLan(); }
     } else if (state == PICK) { // chacun choisit sa couleur ; la partie part quand les deux sont prets
       if (now >= nextSend) { nextSend = now + .05; hello(); }
-      if (friendReady && ready && free(col[me])) begin(1);
+      if (friendReady && ready && free(col[me])) choose();
+    } else if (state == MODE) { // l'invite demarre des qu'il recoit le signal, et ses entrees font demarrer l'hote
+      if (now >= nextSend) { nextSend = now + .05; hello(); }
     } else if (state == PLAY) {
       frames += dt * 1e6 / 16500 * g->rate() * s->pace(); if (frames > 4) frames = 4;
       while (frames >= 1) { if (s->step(stick)) { frames -= 1; stallSince = -1; stepped = true; } else { if (stallSince < 0) stallSince = now; frames = 1; break; } }
@@ -139,9 +145,9 @@ struct Online {
       if (s->desync) fail("PARTIES DÉSYNCHRONISÉES"); else if (s->finished()) { state = DONE; ready = friendReady = false; score[0] = s->finalScore[0]; score[1] = s->finalScore[1]; }
     } else if (state == DONE) {
       if (now >= nextSend) { nextSend = now + .1; input(); if (ready) packet(READY, {(uint8_t)(round + 1), (uint8_t)col[me]}); }
-      if (ready && friendReady && free(col[me])) begin(round + 1);
+      if (ready && friendReady && free(col[me])) choose();
     }
-    if ((state == PICK || state == PLAY || state == DONE) && now - lastHeard > 8) fail("CONNEXION PERDUE");
+    if ((state == PICK || state == MODE || state == PLAY || state == DONE) && now - lastHeard > 8) fail("CONNEXION PERDUE");
     return stepped;
   }
   int score[2] = {};
@@ -201,7 +207,7 @@ struct Online {
 #endif
     return o;
   }
-  static void header(std::vector<uint8_t>& b, Type t) { b = {'P', 'M', 6, (uint8_t)t}; }
+  static void header(std::vector<uint8_t>& b, Type t) { b = {'P', 'M', 9, (uint8_t)t}; }
   void names(std::vector<uint8_t>& b, bool all = true) const { for (auto* t : {&user, &machine}) { std::string c = t == &machine && !all ? "" : clean(*t, 26); // le nom du PC reste sur le reseau local
       b.push_back((uint8_t)c.size()); b.insert(b.end(), c.begin(), c.end()); } }
   static bool readNames(const uint8_t* p, int n, std::string& u, std::string& m) {
@@ -221,7 +227,7 @@ struct Online {
         break;
 #endif
       }
-      uint32_t ip = f.sin_addr.s_addr; if (n < 4 || b[0] != 'P' || b[1] != 'M' || b[2] != 6 || !(nearby(ip) || (target && ip == target))) continue;
+      uint32_t ip = f.sin_addr.s_addr; if (n < 4 || b[0] != 'P' || b[1] != 'M' || b[2] != 9 || !(nearby(ip) || (target && ip == target))) continue;
       if (b[3] == QUERY && !me) sendFrom(lanSock, ip, ntohs(f.sin_port), announce());
       else if (b[3] == ANNOUNCE && search && n > 12) {
         Found x; x.id = Session::r32(b + 4); x.at = {ip, (uint16_t)(b[8] | b[9] << 8)}; x.easy = b[10] & 1; x.speed = b[11] > 2 ? 1 : b[11]; x.seen = now; if (!x.at.port || !readNames(b + 12, n - 12, x.user, x.machine)) continue;
@@ -251,7 +257,7 @@ struct Online {
       o += 4 + ((len + 3) & ~3); }
   }
   void packet(Type t, const std::vector<uint8_t>& body) {
-    std::vector<uint8_t> b = {'P', 'M', 6, (uint8_t)t}; Session::w32(b, mine.secret); b.insert(b.end(), body.begin(), body.end());
+    std::vector<uint8_t> b = {'P', 'M', 9, (uint8_t)t}; Session::w32(b, mine.secret); b.insert(b.end(), body.begin(), body.end());
     if (got.ok()) sendTo(got, b.data(), b.size()); else for (int i = 0; i < 2; i++) if (i == 0 || !(peer[1] == peer[0])) sendTo(peer[i], b.data(), b.size());
   }
   uint32_t ms() const { return (uint32_t)(now * 1000) + 1; }
@@ -260,7 +266,8 @@ struct Online {
     uint32_t e = Session::r32(p + 4); if (e) { double r = (int32_t)(ms() - e) / 1000.0; if (r >= 0 && r < 3) { if (!pinged) { pinged = true; ping = r; } jitter += (fabs(r - ping) - jitter) * .05; ping += (r - ping) * .08; } }
     echo = Session::r32(p); echoAt = now;
   }
-  void hello() { std::vector<uint8_t> b = {(uint8_t)heard, (uint8_t)easy, (uint8_t)speed, (uint8_t)col[me], (uint8_t)ready}; clock(b); packet(HELLO, b); b.clear(); names(b, local); packet(NAME, b); }
+  void hello() { std::vector<uint8_t> b = {(uint8_t)heard, (uint8_t)easy, (uint8_t)speed, (uint8_t)col[me], (uint8_t)ready,
+    (uint8_t)round, (uint8_t)go, rules.mode, rules.lives, rules.level, rules.rounds[rules.mode], rules.ghosts[rules.mode]}; clock(b); packet(HELLO, b); b.clear(); names(b, local); packet(NAME, b); }
   // [manche][couleur][numero][horloge][echo] puis les entrees ; chaque message repete toutes celles qui n'ont pas ete confirmees
   void input() { std::vector<uint8_t> b = {(uint8_t)round, (uint8_t)col[me], (uint8_t)seq, (uint8_t)(seq >> 8)}; seq++; clock(b); s->write(b); packet(INPUT, b); }
   int wanted(double factor) const { int d = (int)ceil((ping / 2 + jitter) / .0165 * factor - .3); return d < 1 ? 1 : d > 4 ? 4 : d; }
@@ -281,7 +288,7 @@ struct Online {
 #endif
       }
       if (n >= 20 && b[4] == 0x21 && b[5] == 0x12 && b[6] == 0xA4 && b[7] == 0x42) { readStun(b, n); continue; }
-      if (n < 8 || b[0] != 'P' || b[1] != 'M' || b[2] != 6 || state == LOST || Session::r32(b + 4) != mine.secret) continue;
+      if (n < 8 || b[0] != 'P' || b[1] != 'M' || b[2] != 9 || state == LOST || Session::r32(b + 4) != mine.secret) continue;
       Addr from{f.sin_addr.s_addr, ntohs(f.sin_port)};
       if (!me && state <= LINKING && nearby(from.ip) && ((b[3] == KNOCK && n == 10) || (b[3] == HELLO && state < LINKING))) { // un joueur du reseau local a choisi cette partie
         if (b[3] == KNOCK) { from.port = (uint16_t)(b[8] | b[9] << 8); if (!from.port) continue; } if (state < LINKING || !got.ok()) got = from; local = true; note.clear(); state = LINKING; nextSend = 0; if (b[3] == KNOCK) continue;
@@ -292,14 +299,14 @@ struct Online {
     }
   }
   void handle(int type, const uint8_t* p, int n, double factor) {
-    if (type == HELLO && n == 13) {
-      if (state != LINKING && state != PICK) return;
-      heard = true; if (p[0]) seen = true; readClock(p + 5);
-      if (me) { easy = p[1] & 1; speed = p[2] > 2 ? 1 : p[2]; } theirs(p[3]); if (state == PICK) friendReady = p[4] && free(col[me]);
+    if (type == HELLO && n == 20) {
+      if ((state != LINKING && state != PICK && state != MODE && state != DONE) || p[5] != (uint8_t)round) return;
+      heard = true; if (p[0]) seen = true; readClock(p + 12);
+      if (me) { easy = p[1] & 1; speed = p[2] > 2 ? 1 : p[2]; } theirs(p[3]); if (state == PICK || state == DONE) friendReady = p[4] && free(col[me]);
+      if (me && state != DONE && p[7] < Rules::MODES) { rules.mode = p[7]; rules.lives = p[8]; rules.level = p[9]; rules.rounds[p[7]] = p[10]; rules.ghosts[p[7]] = p[11]; rules.tidy(); if (state == MODE && p[6]) begin(round + 1); }
     } else if (type == NAME) { std::string u, m; if (readNames(p, n, u, m)) { friendUser = u; friendMachine = m; }
     } else if (type == INPUT && n > 12) {
-      if (state == PICK && ready && p[0] == 1) { theirs(p[1]); friendReady = ready; return; }
-      if (state == DONE && ready && p[0] == (uint8_t)(round + 1)) { theirs(p[1]); friendReady = ready; return; }
+      if (state == MODE && go && p[0] == (uint8_t)(round + 1)) { begin(round + 1); return; }
       if (s && p[0] == (uint8_t)round) theirs(p[1]);
       if (!s || p[0] != (uint8_t)round || state != PLAY) return;
       uint16_t q = (uint16_t)(p[2] | p[3] << 8); if ((int16_t)(q - seqMax) > 0) seqMax = q; seqGot++;
@@ -310,8 +317,9 @@ struct Online {
   void theirs(int c) { // couleur de l'ami ; en cas de doublon, l'hote garde la sienne
     if (c >= COLORS) return; col[!me] = c; if (me && c == col[1] && state != PLAY) { col[1] = (c + 1) % COLORS; ready = false; }
   }
+  void choose() { state = MODE; go = false; nextSend = 0; lastHeard = now; }
   void begin(int r) {
-    round = r; g->load(*g->pristine); g->start(1, easy, true); s.reset(new Session(g, me)); s->delay = wanted(1); state = PLAY; frames = 0; seq = seqMax = seqBase = 0; seqGot = 0; nextTune = now + 1; playSince = now; stallSince = -1; lastHeard = now; nextSend = 0; ready = friendReady = false; started = true;
+    round = r; go = false; g->load(*g->pristine); g->start(1, easy && rules.mode == Rules::NORMAL, true, &rules); s.reset(new Session(g, me)); s->delay = wanted(1); state = PLAY; frames = 0; seq = seqMax = seqBase = 0; seqGot = 0; nextTune = now + 1; playSince = now; stallSince = -1; lastHeard = now; nextSend = 0; ready = friendReady = false; started = true;
   }
   void fail(const char* why) { closeLan(); lost = why; state = LOST; closesocket(sock); sock = INVALID_SOCKET; s.reset(); }
  public:

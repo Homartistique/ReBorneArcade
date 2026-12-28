@@ -7,10 +7,11 @@ struct Pord {
   static constexpr uint32_t RGB = 0x8CFF66;
   enum Stage : uint8_t { NONE, INTRO, ROUND, RESULT };
   // Moments de l'animation, en images de la borne.
-  enum { SHOW = 30, EACH = 42, LEAVE = 235, GONE_ = 275, SLIDE = 315, COME = 325, HERE = 400, SAY = 415, POINT = 535, INTRO_END = 760, RESULT_END = 150, AWAY = 180 };
+  enum { SHOW = 30, EACH = 42, LEAVE = 235, GONE_ = 275, SLIDE = 315, COME = 325, HERE = 400, SAY = 415, POINT = 535, INTRO_END = 760, RESULT_END = 150, AWAY = 180, AGAIN = 300 };
+  static constexpr int CHANCES = 3;
   uint8_t held = 0, armed = 0;
   uint8_t stage = NONE, who = 0, keep = 0;
-  uint8_t live = 0, caught = 0, scared = 0, half = 0;
+  uint8_t live = 0, caught = 0, scared = 0, half = 0, lost = 0;
   uint16_t t = 0, away = 0, fear = 0;
   bool round() const { return stage == ROUND || stage == RESULT; }
   bool frozen() const { return stage == INTRO || stage == RESULT; }

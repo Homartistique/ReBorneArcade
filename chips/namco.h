@@ -135,6 +135,8 @@ typedef struct {
     int sample_period;
     int sample_counter;
     uint32_t freq_scale;    // altered: 16.16 pitch factor, compensates a changed emulation speed
+    uint8_t series, series_next;    // altered: ghosts eaten in a row while that sound plays (0: another sound), now and at the next frame
+    uint8_t chain, counted;                 // altered: length of the series, last count of the game
     float volume;
     struct {
         uint32_t frequency; // 20-bit frequency
@@ -191,6 +193,7 @@ typedef struct {
     uint32_t hw_colors[32];         // decoded color palette from palette ROM
     uint8_t palette_cache[512];     // palette indirection table, Pacman: 256 entries , Pengo: 512 entries
     alignas(64) uint8_t fb[NAMCO_FRAMEBUFFER_SIZE_BYTES];   // indices into palette
+    uint8_t look[4];                // altered: direction of each ghost's eyes, 0xFF: as the ROM draws them (after fb: not part of a saved state)
 } namco_t;
 
 // initialize a new namco_t instance
@@ -549,11 +552,33 @@ void namco_reset(namco_t* sys) {
     z80_reset(&sys->cpu);
 }
 
+// altered: the "ghost eaten" sound climbs with each ghost of a series. The points start again with each energizer, as they always
+// did, but the sound goes on climbing when the next energizer is taken before the end of the first one. From the sixth ghost on, it stays at the top.
+// The game computes a sound during one frame and sends it to the chip at the next one, hence the one-frame delay.
+#define NAMCO_CLIMB 0x10000, 0x10000, 73562, 82570, 92682, 104032, 116772     // none, then first to sixth ghost: 0 to 10 semitones (16.16)
+#define NAMCO_SERIES_MAX (6)
+static void _namco_series(namco_t* sys) {
+    namco_sound_t* snd = &sys->sound;
+    const uint8_t effects = sys->main_ram[0x2BC], count = sys->main_ram[0x1D0], power = sys->main_ram[0x1A6];     // 4EBC, 4DD0, 4DA6
+    if (!power) snd->chain = 0;
+    if (count < snd->counted) snd->counted = 0;     // new energizer, maybe with a ghost eaten during the same frame
+    if (count > snd->counted) snd->chain += count - snd->counted;
+    if (snd->chain > NAMCO_SERIES_MAX) snd->chain = NAMCO_SERIES_MAX;
+    snd->counted = count;
+    snd->series = snd->series_next;
+    if ((effects >> 3) != 1) { snd->series_next = 0; return; }
+    const uint8_t n = snd->chain < 1 ? 1 : snd->chain;
+    if (n > snd->series_next) snd->series_next = n;
+}
+
 static uint64_t _namco_tick(namco_t* sys, uint64_t pins) {
     // update the vsync counter and trigger VSYNC interrupt
     sys->vsync_count--;
     if (sys->vsync_count < 0) {
         sys->vsync_count += NAMCO_VSYNC_PERIOD;
+        #if defined(NAMCO_PACMAN)
+        _namco_series(sys);
+        #endif
         if (sys->int_enable) {
             pins |= Z80_INT;
         }
@@ -745,6 +770,10 @@ uint8_t color = sys->main_ram[NAMCO_ADDR_SPRITES_ATTR + sprite_index*2 + 1];
         // while a power pellet is active the ROM moves Pac-Man from sprite 5 to sprite 1: only the color tells
         if (color == 9 && sys->hide_pac) {
             continue;
+        }
+        // ghosts: colors 1, 3, 5, 7, sprites 20..27, two per direction
+        if ((color & 0xF9) == 1 && (shape >> 2) >= 0x20 && (shape >> 2) < 0x28 && sys->look[color >> 1] < 4) {
+            shape = (uint8_t)((0x20 | sys->look[color >> 1] << 1 | (shape >> 2 & 1)) << 2);
         }
         _namco_sprite(sys, px, py, shape, color, color == 9 ? sys->pac_tag : 0);
     }
@@ -971,6 +1000,7 @@ static void _namco_sound_wr(namco_t* sys, uint16_t addr, uint8_t data) {
 }
 
 static void _namco_sound_tick(namco_t* sys) {
+    static const uint32_t climb[NAMCO_SERIES_MAX + 1] = { NAMCO_CLIMB };
     namco_sound_t* snd = &sys->sound;
     // tick the sound chip?
     snd->tick_counter--;
@@ -979,7 +1009,7 @@ static void _namco_sound_tick(namco_t* sys) {
         snd->tick_counter += NAMCO_SOUND_PERIOD / NAMCO_SOUND_OVERSAMPLE;
         for (int i = 0; i < 3; i++) {
             if ((snd->voice[i].frequency > 0) && (sys->sound_enable & 1)) {
-                snd->voice[i].counter += (uint32_t)(((uint64_t)(snd->voice[i].frequency / NAMCO_SOUND_OVERSAMPLE) * snd->freq_scale) >> 16);
+                snd->voice[i].counter += (uint32_t)((((uint64_t)(snd->voice[i].frequency / NAMCO_SOUND_OVERSAMPLE) * snd->freq_scale) >> 16) * (i == 2 ? climb[snd->series] : 0x10000) >> 16);
                 /* lookup current 4-bit sample from waveform number and the topmost 5
                    bits of the 20-bit sample counter, multiple with 4-bit volume
                 */

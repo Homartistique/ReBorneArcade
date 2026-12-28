@@ -1,5 +1,30 @@
 # Patch notes
 
+## 1.3.0 (28 décembre 2026)
+Nouveau menu Solo, Multi, En ligne, et trois modes à deux avec leurs réglages, en ligne ou sur le même PC.
+New Solo, Multi, Online menu, and three two-player modes with their own settings, online or on one PC.
+
+- Menu : Solo, Multi ou En ligne, puis les réglages de chaque choix.
+- Multi, sur le même PC : les mêmes modes et réglages qu'en ligne, et le tour à tour comme sur la borne.
+- Les intermèdes se passent d'un clic ou avec Entrée. En ligne, il faut que les deux joueurs le demandent.
+- En ligne, la difficulté et la vitesse sont retenues d'une partie à l'autre.
+- Une barre, entre le score et le labyrinthe, montre le temps restant de la super-pastille.
+- En bas à droite, le niveau et son fruit. Un clic montre tous les fruits et leurs niveaux (seul, le jeu attend). Le temps du niveau s'affiche au milieu, celui de la partie à la fin. Un clic dessus passe de l'un à l'autre.
+- En pause, le plateau s'assombrit et le mot PAUSE clignote.
+- Nouveau menu « Profil » : statistiques, niveaux finis avec leur temps record, et démo de chaque record. On peut rejouer un niveau déjà atteint. La liste glisse à la molette et fait le tour, du premier au dernier niveau.
+- Mode Facile : les yeux des fantômes montrent où ils iront au prochain croisement.
+- Nouvelle icône. Une deuxième est au choix dans « Changer d'icône », sur un raccourci.
+- Mode performance : fond opaque, sans flou, transparence ni ombre. Opacité, flou et captures d'écran sont grisés.
+- Fantômes mangés en série : le bruit est de plus en plus aigu, jusqu'au sixième. Une nouvelle super-pastille prise à temps prolonge la série. En Son 3D, il est plus fort, avec de l'écho.
+- Les boutons en haut à droite sont dessinés en gros pixels.
+- Corrigé : en passant en plein écran, une image figée du jeu pouvait rester dans le fond.
+
+- Partie normale : difficulté, vitesse, nombre de vies et niveau de départ au choix.
+- Versus : un joueur est Pac-Man, l'autre dirige un fantôme, aidé par un à trois fantômes. Les rôles s'échangent à chaque manche, de 2 à 10 manches.
+- Pastille Royale : une seule super-pastille. Elle rend géant et permet de manger l'autre joueur. Sans elle, les joueurs se cognent et rebondissent. Le fruit remplit le labyrinthe. Manches de deux minutes au plus, 3 à 9 manches, avec 0 à 4 fantômes.
+- L'hôte choisit le mode après les couleurs, et l'invité voit les réglages en direct.
+- Les deux joueurs doivent avoir la version 1.3.0.
+
 ## 1.2.0 (27 décembre 2026)
 Le jeu parle six langues : français, anglais, allemand, portugais du Brésil, espagnol et italien.
 The game now speaks six languages: French, English, German, Brazilian Portuguese, Spanish and Italian.

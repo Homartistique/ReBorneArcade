@@ -17,3 +17,5 @@
 *.ini
 *.ppm
 sons/*.wav
+# Outil de test local, jamais publie
+test/mkrom.py
