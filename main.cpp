@@ -50,7 +50,7 @@ static float rebound(float x,float y,int ghost){static Terrain T;static Acoustic
   auto X=[](float v){return min(27.9f,max(.1f,Neon::X((int)v)/8));};auto Y=[](float v){return min(33.9f,max(2.1f,Neon::Y((int)v)/8));};float u=X(x),v=Y(y),gx=X(G.ram(0x4D01+2*ghost)),gy=Y(G.ram(0x4D00+2*ghost));
   static float at[4]={-9,-9,-9,-9};float to[4]={u,v,gx,gy},moved=0;for(int i=0;i<4;i++)moved+=std::fabs(to[i]-at[i]);if(moved<.2f)return far_.muffle;memcpy(at,to,sizeof at);
   near_.trace(T,u,v,u,v);far_.trace(T,gx,gy,u,v);near_.last=min(1.5f,near_.last);E3.room(0,near_);E3.room(1,far_);return far_.muffle;}
-static void place(){E3.mode=V.ui.set.heard();if(!E3.mode)return;auto side=[](float x){return(128-x)/104;};auto front=[](float y){return(140-y)/112;};
+static void place(){E3.mode=V.ui.set.heard();E3.series=M->sound.series;if(!E3.mode)return;auto side=[](float x){return(128-x)/104;};auto front=[](float y){return(140-y)/112;};
   float y=G.ram(0x4D08),x=G.ram(0x4D09);if(together){float Y=G.duo.s.other[0],X=G.duo.s.other[1];if(L.state==Online::OFF){y=(y+Y)/2;x=(x+X)/2;}else if((G.duo.entity(L.me)!=0)!=G.duo.s.swapped){y=Y;x=X;}}
   E3.place(2,side(x),front(y));bool song=G.ram(0x4ECC)||G.ram(0x4EDC)||G.ram(0x4E04)!=3;int best=1<<20,b=0;for(int g=0;g<4;g++){int d=abs(G.ram(0x4D00+2*g)-(int)y)+abs(G.ram(0x4D01+2*g)-(int)x);if(d<best){best=d;b=g;}}
   float muffled=E3.mode==2&&!song?rebound(L.state==Online::OFF?(float)G.ram(0x4D09):x,L.state==Online::OFF?(float)G.ram(0x4D08):y,b):0;

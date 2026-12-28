@@ -135,6 +135,7 @@ typedef struct {
     int sample_period;
     int sample_counter;
     uint32_t freq_scale;    // altered: 16.16 pitch factor, compensates a changed emulation speed
+    uint8_t series, series_next;    // altered: ghosts eaten in a row while that sound plays (0: another sound), now and at the next frame
     float volume;
     struct {
         uint32_t frequency; // 20-bit frequency
@@ -549,11 +550,25 @@ void namco_reset(namco_t* sys) {
     z80_reset(&sys->cpu);
 }
 
+// altered: the "ghost eaten" sound climbs by a major third per ghost of a series, up to one octave. The game computes
+// a sound during one frame and sends it to the chip at the next one, hence the one-frame delay.
+static void _namco_series(namco_t* sys) {
+    namco_sound_t* snd = &sys->sound;
+    const uint8_t effects = sys->main_ram[0x2BC], count = sys->main_ram[0x1D0];     // 4EBC, 4DD0
+    snd->series = snd->series_next;
+    if ((effects >> 3) != 1) { snd->series_next = 0; return; }
+    const uint8_t n = count < 1 ? 1 : (count > 4 ? 4 : count);
+    if (n > snd->series_next) snd->series_next = n;
+}
+
 static uint64_t _namco_tick(namco_t* sys, uint64_t pins) {
     // update the vsync counter and trigger VSYNC interrupt
     sys->vsync_count--;
     if (sys->vsync_count < 0) {
         sys->vsync_count += NAMCO_VSYNC_PERIOD;
+        #if defined(NAMCO_PACMAN)
+        _namco_series(sys);
+        #endif
         if (sys->int_enable) {
             pins |= Z80_INT;
         }
@@ -971,6 +986,7 @@ static void _namco_sound_wr(namco_t* sys, uint16_t addr, uint8_t data) {
 }
 
 static void _namco_sound_tick(namco_t* sys) {
+    static const uint32_t climb[5] = { 0x10000, 0x10000, 82570, 104032, 0x20000 };     // 0, 4, 8 and 12 semitones
     namco_sound_t* snd = &sys->sound;
     // tick the sound chip?
     snd->tick_counter--;
@@ -979,7 +995,7 @@ static void _namco_sound_tick(namco_t* sys) {
         snd->tick_counter += NAMCO_SOUND_PERIOD / NAMCO_SOUND_OVERSAMPLE;
         for (int i = 0; i < 3; i++) {
             if ((snd->voice[i].frequency > 0) && (sys->sound_enable & 1)) {
-                snd->voice[i].counter += (uint32_t)(((uint64_t)(snd->voice[i].frequency / NAMCO_SOUND_OVERSAMPLE) * snd->freq_scale) >> 16);
+                snd->voice[i].counter += (uint32_t)((((uint64_t)(snd->voice[i].frequency / NAMCO_SOUND_OVERSAMPLE) * snd->freq_scale) >> 16) * (i == 2 ? climb[snd->series] : 0x10000) >> 16);
                 /* lookup current 4-bit sample from waveform number and the topmost 5
                    bits of the 20-bit sample counter, multiple with 4-bit volume
                 */

@@ -11,9 +11,10 @@ struct Espace {
   int mode = 0;                                         // 0 normal, 1 3D, 2 3D acoustique
   struct Voice { float side = 0, front = 0, wall = 0, s = 0, f = 0, w = 0, tone = 0, body = 0, dull = 0, shade[2] = {}, ring[RING] = {}; } v[3];
   unsigned n = 0;
+  int series = 0;                                       // fantomes manges de suite, tant que leur bruit joue : plus fort, avec un echo et une salle a lui
 
   void place(int voice, float side, float front, float wall = 0) { v[voice].side = clamp(side); v[voice].front = clamp(front); v[voice].wall = wall; } // de -1 a 1 ; wall : murs entre la source et l'oreille, 0 a 1
-  void hush() { for (auto& o : v) { o.tone = o.body = o.dull = o.shade[0] = o.shade[1] = 0; std::fill(o.ring, o.ring + RING, 0.f); } std::fill(&past[0][0], &past[0][0] + 2 * LONG, 0.f); for (auto& l : line) { std::fill(l.b, l.b + 4096, 0.f); l.lp = 0; } soft[0] = soft[1] = 0; }
+  void hush() { for (auto& o : v) { o.tone = o.body = o.dull = o.shade[0] = o.shade[1] = 0; std::fill(o.ring, o.ring + RING, 0.f); } std::fill(&past[0][0], &past[0][0] + 2 * LONG, 0.f); for (auto& l : line) { std::fill(l.b, l.b + 4096, 0.f); l.lp = 0; } soft[0] = soft[1] = 0; std::fill(&trail[0][0], &trail[0][0] + 2 * LONG, 0.f); for (auto& l : hall) { std::fill(l.b, l.b + 4096, 0.f); l.lp = 0; } damp[0] = damp[1] = lift = 0; }
 
   // Nouveaux rebonds : on glisse des anciens vers les nouveaux en 50 ms, sans clic. which : 0 bruits de Pac-Man, 1 sirene.
   void room(int which, const Acoustics& a) { Early& e = early[which]; if (e.mix < 1) { e.next = a; e.wait = true; } else { e.now ^= 1; e.set[e.now] = a; e.mix = 0; } if (!which) { goalTail = a.tail; goalTone = a.tone; for (int i = 0; i < LINES; i++) goal[i] = std::pow(10.f, -3.f * LEN(i) / 44100.f / a.last); } }
@@ -21,10 +22,10 @@ struct Espace {
   // Un echantillon : in = les trois voix, out = gauche, droite.
   void mix(const float in[3], float out[2]) {
     if (!mode) { out[0] = out[1] = in[0] + in[1] + in[2]; return; }
-    out[0] = out[1] = 0; float dry[3];
+    out[0] = out[1] = 0; float dry[3]; lift += ((series ? 1 + (series - 1) * .15f : 0) - lift) * .004f; const float send = in[2] * lift; // glisse en 6 ms
     for (int k = 0; k < 3; k++) {
       Voice& o = v[k]; o.s += (o.side - o.s) * .0012f; o.f += (o.front - o.f) * .0012f; o.w += ((mode == 2 ? o.wall : 0) - o.w) * .0004f; // glisse en 20 ms environ
-      o.dull += (in[k] - o.dull) * .10f; float s = in[k] + (o.dull * .95f - in[k]) * o.w; dry[k] = s;      // derriere un mur, il ne reste que les graves
+      o.dull += (in[k] - o.dull) * .10f; const float raw = k == 2 ? in[k] * (1 + .4f * std::min(1.f, lift)) : in[k]; float s = raw + (o.dull * .95f - raw) * o.w; dry[k] = s;      // derriere un mur, il ne reste que les graves
       float back = std::max(0.f, -o.f), ahead = std::max(0.f, o.f); o.body += (s - o.body) * .22f; o.tone += (o.body - o.tone) * .5f;
       float x = s + (o.tone * 1.12f - s) * back * .85f + (s - o.body) * ahead * .45f; o.ring[n & (RING - 1)] = x;
       float a = (1 + o.s * .60f) * .7853982f, g[2] = {std::cos(a) * 1.38f, std::sin(a) * 1.38f};
@@ -35,6 +36,7 @@ struct Espace {
       }
     }
     if (mode == 2) reverb(dry, out);
+    feast(send, out);
     n++;
   }
   static float clamp(float x) { return x < -1 ? -1.f : x > 1 ? 1.f : x; }
@@ -42,6 +44,17 @@ struct Espace {
 private:
   struct Early { Acoustics set[2], next; int now = 0; float mix = 1; bool wait = false; } early[2];
   struct Line { float b[4096] = {}; float lp = 0; } line[LINES]; float past[2][LONG] = {}, soft[2] = {}, goal[LINES] = {}, keep[LINES] = {}, goalTail = 0, tail = 0, goalTone = .5f, tone = .5f;
+  // Bruit du fantome mange : echo qui passe d'une oreille a l'autre, puis une petite salle. L'un et l'autre s'eteignent d'eux-memes apres le bruit.
+  float trail[2][LONG] = {}, damp[2] = {}, lift = 0; Line hall[4];
+  void feast(float x, float out[2]) {
+    const unsigned at = n & (LONG - 1); const float old[2] = {trail[0][(n - 7056) & (LONG - 1)], trail[1][(n - 7056) & (LONG - 1)]}; // 160 ms
+    for (int c = 0; c < 2; c++) damp[c] += (old[c] - damp[c]) * .35f;
+    trail[0][at] = x * .55f + damp[1] * .45f; trail[1][at] = damp[0] * .62f; float o[4], sum = 0;
+    static const int len[4] = {1427, 1801, 2293, 2939}; static const float keep_[4] = {.80f, .76f, .70f, .63f}; // environ 1 s
+    for (int i = 0; i < 4; i++) { Line& l = hall[i]; l.lp += (l.b[(n - len[i]) & 4095] - l.lp) * .5f; o[i] = l.lp; sum += o[i]; }
+    for (int i = 0; i < 4; i++) hall[i].b[at & 4095] = (o[i] - sum * .5f) * keep_[i] + (x + damp[i & 1] * .5f) * .5f;
+    out[0] += damp[0] * .75f + (o[0] - o[2]) * .30f; out[1] += damp[1] * .75f + (o[1] - o[3]) * .30f;
+  }
   static int LEN(int i) { static const int l[LINES] = {1031, 1327, 1523, 1871, 2053, 2411, 2687, 3109}; return l[i]; }
 
   void reverb(const float dry[3], float out[2]) {
