@@ -242,7 +242,7 @@ struct Menu {
     for (int i = 0; i < ROWS; i++) {
       const int n = first + i, y = TOP + STEP * i; const bool on = n == level, can = did.open(e, n); const uint32_t ms = did.best[e][n], c = on ? YELLOW : over(LEVEL, n) ? WHITE : can ? ORANGE : GREY;
       zone(0, y, 224, STEP, LEVEL, n); if (on) pacman(4, y); fruit(Fruit::of(v, n), 28, y); const std::wstring s = std::to_wstring(n); for (size_t k = 0; k < s.size(); k++) glyph(s[k], 52 + 8 * (int)k, y + 4, c);
-      if (ms) ending(Progress::text(ms), y + 4, on ? WHITE : CYAN); else ending(n == Progress::LEVELS ? L"BUG!" : can ? tr(L"À FAIRE") : L"- - -", y + 4, on ? WHITE : GREY);
+      if (ms) ending(Progress::text(ms, true), y + 4, on ? WHITE : CYAN); else ending(n == Progress::LEVELS ? L"BUG!" : can ? tr(L"À FAIRE") : L"- - -", y + 4, on ? WHITE : GREY);
     }
     if (did.open(e, level)) button(tr(L"ENTRÉE POUR JOUER"), 238, YELLOW, 13, blink()); else centre(tr(L"FINIS CEUX D'AVANT"), 238, GREY);
     if (hasDemo()) button(tr(L"D: DÉMO DU RECORD"), 255, PINK, 'D');
@@ -383,21 +383,23 @@ struct Menu {
     if (online) { std::wstring pal = wide(net.friendUser); who[net.me] = cut(name, 14); if (!pal.empty()) who[!net.me] = cut(pal, 14); }
     const Rules& ru = online ? net.rules : duo; if (ru.mode == Rules::DUEL) centre(tr(L"MANCHES GAGNÉES"), 70, CYAN);
     centre(tr(L"PARTIE TERMINÉE"), 48, YELLOW); for (int p = 0; p < 2; p++) centre(who[p] + L": " + std::to_wstring(ends[p]), 90 + 16 * p, rgb(c[p]));
-    int w = ends[1] > ends[0]; centre(ends[0] == ends[1] ? std::wstring(tr(L"ÉGALITÉ!")) : who[w] + tr(L" GAGNE!"), 136, WHITE); if (ru.mode == Rules::NORMAL) centre(tr(L"TOTAL: ") + std::to_wstring(ends[0] + ends[1]), 156, CYAN);
+    int w = ends[1] > ends[0]; centre(ends[0] == ends[1] ? std::wstring(tr(L"ÉGALITÉ!")) : who[w] + tr(L" GAGNE!"), 136, WHITE); if (ru.mode == Rules::NORMAL) { centre(tr(L"TOTAL: ") + std::to_wstring(ends[0] + ends[1]), 156, CYAN); centre(totalTime(), 176, WHITE); }
     if (net.state == Online::DONE && net.ready) centre(tr(L"EN ATTENTE DE TON AMI"), 220, CYAN);
     else { if (net.state == Online::DONE && net.friendReady) centre(tr(L"TON AMI VEUT REJOUER!"), 200, CYAN); button(tr(L"ENTRÉE POUR REJOUER"), 220, YELLOW, 13, blink()); }
     if (online && !net.ready) { centre(tr(L"← → TA COULEUR"), 244, rgb(c[net.me])); zone(48, 240, 24, 15, KEY, 0x25); zone(72, 240, 104, 15, KEY, 0x27); }
     button(tr(L"ÉCHAP: MENU"), 275, GREY, 0x1B);
   }
-  // Fin d'une partie seul avec un nouveau record : il defile, puis brille en blanc.
-  double shown = 0;
+  // Fin d'une partie seul : le score et le temps total. Un nouveau record defile, puis brille en blanc.
+  double shown = 0, total = 0; bool fresh = false;   // total : temps de la partie, en secondes ; fresh : nouveau record
+  std::wstring totalTime() const { return tr(L"TEMPS TOTAL: ") + Progress::text((uint64_t)(total * 1000), false); }
   double shine() const { double d = t - shown - 1 - .22 * std::to_string(reached).size(); return d < 0 ? 0 : std::exp(-d * 1.6) + .35 + .2 * std::sin(d * 3); } // brillance du score
   void record() {
-    double a = t - shown; centre(tr(L"PARTIE TERMINÉE"), 48, YELLOW); centre(tr(L"NOUVEAU HIGH SCORE!"), 92, CYAN); centre(easy ? tr(L"MODE FACILE") : tr(L"MODE NORMAL"), 108, GREY);
+    double a = fresh ? t - shown : 1e3; centre(tr(L"PARTIE TERMINÉE"), 48, YELLOW); centre(fresh ? tr(L"NOUVEAU HIGH SCORE!") : L"SCORE", 92, CYAN); centre(easy ? tr(L"MODE FACILE") : tr(L"MODE NORMAL"), 108, GREY);
     std::wstring s = std::to_wstring(reached); std::wstring r = s; for (size_t i = 0; i < s.size(); i++) if (a < 1 + .22 * i) r[i] = (wchar_t)(L'0' + ((uint32_t)(a * 24) * 7 + i * 5 + (uint32_t)(a * 11)) % 10);
-    double done = a - 1 - .22 * s.size(), flash = shine(); int W = 16 * (int)s.size(), X = (224 - W) / 2, Y = 134; static uint8_t on[24][224]; memset(on, 0, sizeof on);
+    double done = a - 1 - .22 * s.size(), flash = fresh ? shine() : 0; int W = 16 * (int)s.size(), X = (224 - W) / 2, Y = 134; static uint8_t on[24][224]; memset(on, 0, sizeof on);
     for (size_t k = 0; k < r.size(); k++) for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) if (tilePx(0x30 + r[k] - L'0', i / 2, j / 2)) { int x = X + 16 * (int)k + i; if (x >= 0 && x < 224) on[j + 4][x] = 1; }
     for (int j = 0; j < 24; j++) for (int x = 0; x < 224; x++) { if (on[j][x]) { px(x, Y + j, done < 0 ? GREY : 0xFFFFFF); continue; } int n = 0; for (int v = -3; v <= 3; v++) for (int u = -3; u <= 3; u++) if (j + v >= 0 && j + v < 24 && x + u >= 0 && x + u < 224) n += on[j + v][x + u]; int g = (int)std::min(200., n * flash * 9); if (g > 6) { clear = (uint32_t)(255 - g) << 24; px(x, Y + j, 0xFFFFFF); clear = 0; } }
+    centre(totalTime(), 180, WHITE);
     button(tr(L"ENTRÉE POUR REJOUER"), 220, YELLOW, 13, blink()); button(tr(L"ÉCHAP: MENU"), 275, GREY, 0x1B);
   }
   // Cadre sombre au bord double, comme les murs du labyrinthe. fade : transparence en plus, de 0 a 255.
@@ -415,9 +417,9 @@ struct Menu {
     img = out; m = sys; std::fill(img, img + 224 * 288, 0u); if (k <= 0) return; whole(); uint32_t fade = (uint32_t)std::lround((1 - std::min(1., k)) * 255); lift = (int)std::lround((1 - k) * 8);
     const int X = 12, Y = 98, W = 200, H = kind == OFFER ? 104 : 86;
     frame(X, Y, W, H, fade);
-    clear = fade << 24; centre(q, more.empty() ? Y + 22 : Y + 16, YELLOW); if (!more.empty()) centre(more, Y + 33, PINK);
+    clear = fade << 24; const bool last = kind == DONE_; centre(q, more.empty() ? Y + 22 : last ? Y + 10 : Y + 16, YELLOW); if (!more.empty()) centre(more, last ? Y + 35 : Y + 33, PINK);
     if (kind == NOTE_) centre(tr(L"ENTRÉE: FERMER"), Y + 58, blink() ? WHITE : GREY);
-    if (kind == DONE_) centre(tr(L"POUR FINIR ?"), Y + 44, PINK);
+    if (last) { centre(totalTime(), Y + 22, WHITE); centre(tr(L"POUR FINIR ?"), Y + 46, PINK); }
     if (yesNo(kind)) { text(tr(L"OUI"), 8, Y + 58, pick == 0 ? WHITE : GREY); text(tr(L"NON"), 19, Y + 58, pick == 1 ? WHITE : GREY); if (kind == OFFER) text(tr(L"NE PAS RAPPELER"), 8, Y + 80, pick == 2 ? WHITE : GREY); pacman(pick == 1 ? 130 : 42, Y + (pick == 2 ? 76 : 54)); }
     whole();
   }

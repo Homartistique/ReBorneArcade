@@ -1,5 +1,6 @@
 // Ce que le joueur a fait en solo : niveaux finis avec leur meilleur temps, et statistiques. main.cpp les garde dans ReBorneArcade.ini.
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <cwchar>
 #include <string>
@@ -17,8 +18,12 @@ struct Progress {
   // Niveaux que l'on peut lancer : ceux deja atteints, le suivant du dernier fini, et le 256.
   int reached(bool easy) const { int top = 1; for (int i = 1; i < LEVELS - 1; i++) if (best[easy][i]) top = i + 1; return top; }
   bool open(bool easy, int level) const { return level == LEVELS || level <= reached(easy); }
-  // 1:02.4
-  static std::wstring text(uint32_t ms) { const uint32_t d = ms / 100; wchar_t w[24]; swprintf(w, 24, L"%u:%02u.%u", d / 600, d / 10 % 60, d % 10); return w; }
+  // Trois unites au plus, de la plus grande a la plus petite : 50:529, 2:05:007, puis 1:02:42. exact : garder les milliemes apres une
+  // heure, pour departager deux records. Le chrono s'arrete a 99:59:59.
+  static std::wstring text(uint64_t ms, bool exact) {
+    if (!exact) ms = std::min<uint64_t>(ms, 359999999); const unsigned h = (unsigned)(ms / 3600000), m = ms / 60000 % 60, s = ms / 1000 % 60, r = ms % 1000; wchar_t w[32];
+    if (h) { swprintf(w, 32, L"%u:%02u:%02u", h, m, s); if (exact) swprintf(w + wcslen(w), 12, L":%03u", r); } else if (m) swprintf(w, 32, L"%u:%02u:%03u", m, s, r); else swprintf(w, 32, L"%u:%03u", s, r); return w;
+  }
 
   // A appeler apres chaque pas du jeu en solo. seconds : temps reel de ce pas.
   struct Seen { int dots = 0, ghost = 0, fruit = 0, dead = 0; } seen;
